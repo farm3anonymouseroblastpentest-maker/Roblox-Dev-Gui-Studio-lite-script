@@ -1,8 +1,8 @@
 # Roblox Dev GUI Studio Lite (NOVA)
 
-NOVA is a mobile-friendly Roblox game-building assistant prototype with a translucent violet/cyan interface, per-project memory, a separate AI agent backend, and an optional desktop Blender companion.
+NOVA is a mobile-friendly Roblox game-building assistant prototype with a translucent violet/cyan interface, per-project memory, a separate AI agent backend, and an optional phone-browser 3D viewer and desktop Blender companion.
 
-## Current version: 0.4.0
+## Current version: 0.5.0
 
 ### Roblox client
 
@@ -13,13 +13,20 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 - The AI can automatically save up to five durable decisions after a response; these project notes are sent with later prompts.
 - Type "Remember: ..." in a project's chat to save a manual project note.
 - Touch-friendly, draggable, minimizable glass-style window.
-- Backend settings include a Test Backend button and an optional **Blender Sync** toggle.
+- Backend settings include a Test Backend button and an optional **3D Sync** toggle.
 - Safe structured build operations create, update, and delete only allow-listed generated Instances, including WedgeParts, CornerWedgeParts, SpawnLocations, Decals, Textures, SpecialMeshes, and lighting effects.
 - Stable object IDs are scoped by project so two projects cannot accidentally update each other's generated objects.
-- When Blender Sync is enabled, generated scene objects are sent to the NOVA backend as a project snapshot after AI build turns.
+- When 3D Sync is enabled, generated scene objects are sent to the NOVA backend as a project snapshot after AI build turns.
 - Projects and chats persist locally when the executor supports the required file APIs. Otherwise they last only for the current session.
 
-### Blender companion
+### Mobile 3D Studio (no Blender required)
+
+- Open `https://YOUR-SERVICE.onrender.com/mobile` in your phone browser after deploying the backend.
+- Enter the same backend URL and `NOVA_API_KEY` used in the Roblox GUI. The browser viewer keeps the key in page memory only; it does not save it to browser storage.
+- Connect, refresh projects, and load a synced scene. Drag to rotate and pinch to zoom.
+- Export a basic GLB model or download the NOVA scene JSON backup. GLB import into Roblox Studio still requires a supported desktop Studio workflow.
+
+### Desktop Blender companion
 
 - Desktop Blender extension in `blender/nova_blender_bridge`.
 - Lists NOVA projects synchronized through the backend.
@@ -46,7 +53,7 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 4. In Roblox Studio Lite, run [src/NovaDevStudio.lua](src/NovaDevStudio.lua).
 5. Open the gear icon and enter the full backend URL, ending in `/v1/chat/completions`.
 6. Paste the same NOVA server key into the GUI, save settings, and press Test Backend.
-7. To use Blender, install the desktop companion from [blender/README.md](blender/README.md), enable **Blender Sync** in the Roblox GUI, then refresh/sync the project inside Blender.
+7. To preview on your phone, open the backend `/mobile` page and enable **3D Sync** in the Roblox GUI. To use desktop Blender, install the companion from [blender/README.md](blender/README.md) and connect it to the same backend.
 8. Create a project and start building.
 
 The repository contains no real API keys. Never commit provider keys, Roblox keys, or the backend access key.
@@ -78,7 +85,7 @@ Search results are recommendations, not automatic insertions. The developer must
 
 This is currently a one-way bridge from NOVA scene data into Blender. Blender edits are not yet translated back into Roblox build operations. Roblox-specific decals, sounds, some lighting effects, scripts, terrain voxels, and Marketplace downloads are not fully recreated as Blender-native assets.
 
-Blender is desktop software and does not run inside the Roblox mobile Studio Lite interface. If you only have a phone, the NOVA Roblox GUI can continue working without Blender, but the Blender companion needs a desktop Blender installation.
+Blender is desktop software and is not required for phone users. The new `/mobile` browser viewer provides a lightweight preview and GLB export. Full Blender editing still requires a desktop Blender installation, and importing GLB into Roblox Studio requires a supported desktop Studio workflow.
 
 Snapshots are written to the backend filesystem under `NOVA_DATA_DIR/blender-projects`. On a hosting provider without persistent disk, files may disappear on service restart/redeploy. Do not assume that project snapshots are permanent until a persistent disk or database is configured.
 
