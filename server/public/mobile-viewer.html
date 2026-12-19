@@ -572,7 +572,8 @@
     el('projectSelect').addEventListener('change',()=>setButtons(Boolean(accessKey),Boolean(currentSnapshot)));
     el('fitBtn').addEventListener('click',fitView);
     el('glbBtn').addEventListener('click',exportGlb);
-    el('jsonBtn').addEventListener('click',exportJson);\n    el('reviewBtn').addEventListener('click',reviewVisualBuild);
+    el('jsonBtn').addEventListener('click',exportJson);
+    el('reviewBtn').addEventListener('click',reviewVisualBuild);
     try { initScene(); viewerMessage.textContent='Connect to NOVA and load a synced project.'; }
     catch (error) {
       viewerMessage.textContent='3D preview could not initialize. A 2D preview will be shown when a project loads.';
