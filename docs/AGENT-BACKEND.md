@@ -78,7 +78,7 @@ The backend validates project IDs, object IDs, object classes, object counts, re
 ### Data flow
 
 1. NOVA's Roblox client applies a safe set of generated build operations in its current session.
-2. The client merges those operations into a project scene snapshot and sends it to the backend when Blender Sync is enabled.
+2. The client merges those operations into a project scene snapshot and sends it to the backend when **3D Sync** is enabled.
 3. The Blender extension lists the project's saved snapshot and reconstructs an editable collection in Blender.
 4. You can edit the model in Blender, then export a GLB.
 5. Import that GLB into Roblox Studio using the [official 3D Importer](https://create.roblox.com/docs/studio/importer).
