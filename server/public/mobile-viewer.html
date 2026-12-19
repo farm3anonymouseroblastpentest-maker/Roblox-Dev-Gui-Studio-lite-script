@@ -66,6 +66,8 @@
       <label for="projectSelect">Synced project</label>
       <select id="projectSelect" disabled><option value="">Connect to load projects</option></select>
       <div class="actions"><button id="refreshBtn" disabled>REFRESH PROJECTS</button><button id="loadBtn" class="primary" disabled>LOAD SCENE</button></div>
+      <input id="sceneFile" type="file" accept=".json,application/json" hidden>
+      <div class="actions"><button id="openJsonBtn">OPEN LOCAL JSON BACKUP</button></div>
       <p class="hint">In the Roblox NOVA GUI, enable 3D Sync / Blender Sync and make a build first. The scene is sent to this backend after a successful AI build turn.</p>
     </section>
     <section class="card" id="workspace">
@@ -99,6 +101,7 @@
     let backendRoot = location.origin;
     let accessKey = '';
     let currentSnapshot = null;
+    let localSnapshotOverride = null;
     let scene = null, camera = null, renderer = null, projectRoot = null, grid = null;
     let radius = 36, theta = 0.8, phi = 1.0;
     let target = new THREE.Vector3(0, 0, 0);
@@ -378,7 +381,9 @@
         const id=projectSelect.value;
         if (!id) throw new Error('Choose a project first.');
         setStatus('Loading scene snapshot…');
-        const snapshot=await api('/api/blender/projects/'+encodeURIComponent(id));
+        const snapshot = localSnapshotOverride && localSnapshotOverride.projectId === id
+          ? localSnapshotOverride
+          : await api('/api/blender/projects/'+encodeURIComponent(id));
         currentSnapshot=snapshot;
         viewport.querySelectorAll('canvas.fallback-canvas').forEach(node=>node.remove());
         viewerMessage.textContent='Drag to rotate • pinch to zoom';
@@ -449,7 +454,7 @@
         if (objects.length>200) {
           const row=document.createElement('div'); row.className='objectRow'; row.textContent='Showing first 200 of '+objects.length+' objects.'; list.append(row);
         }
-        setButtons(true,true);
+        setButtons(Boolean(accessKey),true);
         setStatus('Scene loaded • '+objects.length+' object record(s).','good');
       } catch (error) { setStatus(error.message||String(error),'bad'); }
     }
@@ -468,6 +473,43 @@
       downloadBlob(blob,safeFileName(currentSnapshot.name)+'.nova-scene.json');
       setStatus('Scene JSON backup downloaded.','good');
     }
+
+    function validateLocalSnapshot(snapshot,fileSize) {
+      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) throw new Error('The selected file is not a NOVA scene JSON object.');
+      if (fileSize > 450*1024) throw new Error('This JSON backup is larger than 450 KB.');
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(snapshot.projectId||''))) throw new Error('The backup has an invalid project ID.');
+      if (!Array.isArray(snapshot.objects) || snapshot.objects.length > 1200) throw new Error('The backup must contain at most 1,200 scene objects.');
+      const allowed = new Set(['Part','WedgePart','CornerWedgePart','SpawnLocation','Model','Folder','Decal','Texture','SpecialMesh','PointLight','SpotLight','SurfaceLight','BloomEffect','ColorCorrectionEffect','SunRaysEffect','BlurEffect','DepthOfFieldEffect','Attachment','Sound','Atmosphere','Sky']);
+      const ids = new Set();
+      for (const item of snapshot.objects) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('A scene object record is malformed.');
+        if (!/^[A-Za-z0-9_-]{1,100}$/.test(String(item.id||'')) || ids.has(item.id)) throw new Error('A scene object has an invalid or duplicate ID.');
+        if (!allowed.has(String(item.class||''))) throw new Error('Unsupported scene object class: '+String(item.class||'unknown'));
+        if (!item.properties || typeof item.properties !== 'object' || Array.isArray(item.properties)) item.properties = {};
+        if (Object.keys(item.properties).length > 40) throw new Error('A scene object contains too many properties.');
+        ids.add(item.id);
+      }
+      return snapshot;
+    }
+    function openLocalJsonBackup(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onerror = () => setStatus('Could not read the selected JSON file.','bad');
+      reader.onload = async () => {
+        try {
+          const snapshot = validateLocalSnapshot(JSON.parse(String(reader.result||'')),file.size);
+          localSnapshotOverride = snapshot;
+          projectSelect.innerHTML = '';
+          projectSelect.add(new Option(String(snapshot.name||'Local NOVA backup')+' (local file)',snapshot.projectId));
+          projectSelect.value = snapshot.projectId;
+          setStatus('Local backup loaded into memory. Preparing preview…','good');
+          await loadProject();
+        } catch (error) {
+          setStatus(error.message||String(error),'bad');
+        }
+      };
+      reader.readAsText(file);
+    }
     function exportGlb() {
       if (!currentSnapshot || !projectRoot) { setStatus('Load a scene before exporting.','bad'); return; }
       setStatus('Preparing GLB…');
@@ -484,6 +526,8 @@
 
     backendInput.value=location.origin;
     el('connectBtn').addEventListener('click',connect);
+    el('openJsonBtn').addEventListener('click',()=>el('sceneFile').click());
+    el('sceneFile').addEventListener('change',event=>{const file=event.target.files && event.target.files[0];openLocalJsonBackup(file);event.target.value='';});
     el('clearKeyBtn').addEventListener('click',()=>{accessKey='';keyInput.value='';setStatus('Access key cleared from this page.');});
     el('refreshBtn').addEventListener('click',refreshProjects);
     el('loadBtn').addEventListener('click',loadProject);
