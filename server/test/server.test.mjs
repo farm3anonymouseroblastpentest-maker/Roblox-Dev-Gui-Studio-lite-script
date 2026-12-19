@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTools, resolveModel, handler, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages, validateBlenderSnapshot } from '../src/server.mjs';
+import { buildTools, resolveModel, handler, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages, validateBlenderSnapshot, saveBlenderSnapshot, getBlenderProject, listBlenderProjects, removeBlenderSnapshot } from '../src/server.mjs';
 
 function captureResponse() {
   return {
@@ -284,4 +284,71 @@ test('Blender snapshots enforce the 1,200 object safety cap', () => {
     () => validateBlenderSnapshot({ projectId: 'large-project', objects }),
     /1,200 objects/
   );
+});
+
+test('Blender snapshot persistence can be saved, listed, fetched and removed', async () => {
+  const projectId = 'test_blender_' + Date.now();
+  try {
+    const saved = await saveBlenderSnapshot({
+      projectId,
+      name: 'CI Blender Scene',
+      description: 'A snapshot used by an automated integration test.',
+      objects: [
+        { id: 'ground', class: 'Part', parent: 'Project', properties: { Name: 'Ground', Size: [40, 1, 40] } },
+      ],
+    });
+    assert.equal(saved.projectId, projectId);
+    assert.equal(saved.objectCount, 1);
+    const fetched = await getBlenderProject(projectId);
+    assert.equal(fetched.name, 'CI Blender Scene');
+    assert.equal(fetched.objects[0].id, 'ground');
+    const listed = await listBlenderProjects();
+    assert.equal(listed.some((item) => item.projectId === projectId), true);
+  } finally {
+    await removeBlenderSnapshot(projectId);
+  }
+});
+
+test('authenticated Blender sync and GET project routes work end-to-end', async () => {
+  const oldNodeEnv = process.env.NODE_ENV;
+  const oldApiKey = process.env.NOVA_API_KEY;
+  const projectId = 'route_blender_' + Date.now();
+  try {
+    process.env.NODE_ENV = 'development';
+    delete process.env.NOVA_API_KEY;
+    const payload = {
+      projectId,
+      name: 'Blender Route Test',
+      description: 'Round-trip through handler.',
+      objects: [{ id: 'cube', class: 'Part', parent: 'Project', properties: { Size: [2, 2, 2] } }],
+    };
+    const postReq = {
+      method: 'POST',
+      url: '/api/blender/sync',
+      headers: {},
+      socket: { remoteAddress: 'blender-test-client' },
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)); },
+    };
+    const postRes = captureResponse();
+    await handler(postReq, postRes);
+    assert.equal(postRes.statusCode, 200);
+    assert.equal(JSON.parse(postRes.body).ok, true);
+
+    const getReq = {
+      method: 'GET',
+      url: '/api/blender/projects/' + projectId,
+      headers: {},
+      socket: { remoteAddress: 'blender-test-client' },
+    };
+    const getRes = captureResponse();
+    await handler(getReq, getRes);
+    assert.equal(getRes.statusCode, 200);
+    assert.equal(JSON.parse(getRes.body).objects[0].id, 'cube');
+  } finally {
+    await removeBlenderSnapshot(projectId);
+    if (oldNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = oldNodeEnv;
+    if (oldApiKey === undefined) delete process.env.NOVA_API_KEY;
+    else process.env.NOVA_API_KEY = oldApiKey;
+  }
 });
