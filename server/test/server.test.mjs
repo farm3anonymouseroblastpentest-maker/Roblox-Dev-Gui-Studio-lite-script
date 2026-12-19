@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTools, handler, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages } from '../src/server.mjs';
+import { buildTools, resolveModel, handler, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages } from '../src/server.mjs';
 
 function captureResponse() {
   return {
@@ -193,5 +193,30 @@ test('Creator Store search forwards a continuation page token', async () => {
     global.fetch = oldFetch;
     if (oldKey === undefined) delete process.env.ROBLOX_API_KEY;
     else process.env.ROBLOX_API_KEY = oldKey;
+  }
+});
+
+test('model resolver picks Gemini default when the client requests server-default', () => {
+  const oldModel = process.env.AI_MODEL;
+  try {
+    delete process.env.AI_MODEL;
+    assert.equal(resolveModel('server-default'), 'gemini-3.5-flash-lite');
+    assert.equal(resolveModel(''), 'gemini-3.5-flash-lite');
+    assert.equal(resolveModel('my-custom-model'), 'my-custom-model');
+  } finally {
+    if (oldModel === undefined) delete process.env.AI_MODEL;
+    else process.env.AI_MODEL = oldModel;
+  }
+});
+
+test('backend AI_MODEL environment setting takes precedence over client hint', () => {
+  const oldModel = process.env.AI_MODEL;
+  try {
+    process.env.AI_MODEL = 'server-configured-model';
+    assert.equal(resolveModel('client-model'), 'server-configured-model');
+    assert.equal(resolveModel('server-default'), 'server-configured-model');
+  } finally {
+    if (oldModel === undefined) delete process.env.AI_MODEL;
+    else process.env.AI_MODEL = oldModel;
   }
 });
