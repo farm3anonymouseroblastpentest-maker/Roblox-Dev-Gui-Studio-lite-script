@@ -15,13 +15,13 @@ The companion extension connects desktop Blender to the same NOVA Agent backend 
 
 This repository contains a Blender Extension package folder at `blender/nova_blender_bridge`.
 
-1. Download the repository to a desktop computer and ZIP the `blender/nova_blender_bridge` folder itself (the ZIP should contain `blender_manifest.toml` at its root).
+1. Download the repository to a desktop computer and ZIP the contents of `blender/nova_blender_bridge` (the ZIP should contain `blender_manifest.toml` and `__init__.py` at its root).
 2. In Blender, open **Edit → Preferences → Get Extensions**.
 3. Use the menu in the top-right of the Extensions view and choose **Install from Disk**.
 4. Select the ZIP, install **NOVA Blender Bridge**, and enable it.
 5. In the 3D Viewport, press **N** to open the sidebar and choose the **NOVA** tab.
 
-For a quick one-session test, open `__init__.py` in Blender's Scripting workspace and click **Run Script**. This registers the panel for the current Blender session.
+The backend URL and access key are stored in Blender's user preferences rather than in each `.blend` project file.
 
 ## Connect
 
@@ -32,7 +32,7 @@ For a quick one-session test, open `__init__.py` in Blender's Scripting workspac
 5. Enter the same `NOVA_API_KEY` value used in the Roblox GUI.
 6. Click **Test NOVA Connection**, then **Refresh Projects**, choose the project, and click **Sync Selected Project**.
 
-The Blender add-on uses a password field for the access key. The snapshot endpoint is authenticated; do not publish or share the key.
+The Blender add-on uses a password field for the access key and stores it in Blender's user preferences, not in the `.blend` file. The snapshot endpoint is authenticated; do not publish or share the key.
 
 ## Export to Roblox
 
