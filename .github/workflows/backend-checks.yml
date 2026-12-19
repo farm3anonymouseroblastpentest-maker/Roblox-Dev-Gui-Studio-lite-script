@@ -1,17 +1,21 @@
-name: NOVA backend checks
+name: NOVA backend and Blender checks
 
 on:
   push:
     paths:
       - "server/**"
+      - "blender/**"
+      - "src/**"
       - ".github/workflows/backend-checks.yml"
   pull_request:
     paths:
       - "server/**"
+      - "blender/**"
+      - "src/**"
       - ".github/workflows/backend-checks.yml"
 
 jobs:
-  test:
+  test-backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +25,16 @@ jobs:
       - name: Check backend syntax
         run: node --check src/server.mjs
         working-directory: server
-      - name: Run tests
+      - name: Run backend tests
         run: npm test
         working-directory: server
+
+  check-blender-addon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Blender extension Python syntax
+        run: python -m py_compile blender/nova_blender_bridge/__init__.py
