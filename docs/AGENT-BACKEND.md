@@ -55,9 +55,9 @@ Set `ROBLOX_API_KEY` to enable `creator_store_search`. The key should have the R
 
 Supported categories exposed to NOVA: Model, Audio, Decal, Plugin, MeshPart, Video, and FontFamily. Search results include asset IDs and Creator Store links where the API returns enough information. The backend does not insert marketplace assets into the user's place. The developer must review the asset, creator, permissions, and purchase details before using it.
 
-## Blender companion integration
+## Mobile 3D viewer and Blender companion
 
-The repository includes a desktop Blender extension in `blender/nova_blender_bridge`. It is an optional companion; Blender is not embedded into the Roblox mobile GUI.
+The backend serves a phone-friendly 3D viewer at `/mobile`, and the repository also includes a desktop Blender extension in `blender/nova_blender_bridge`. The browser viewer uses the existing authenticated snapshot API, so Blender is optional.
 
 ### Configure
 
@@ -71,7 +71,7 @@ The repository includes a desktop Blender extension in `blender/nova_blender_bri
 - `GET /api/blender/projects`: lists available synced project snapshots.
 - `GET /api/blender/projects/:projectId`: returns the selected project scene.
 
-All three routes require `Authorization: Bearer NOVA_API_KEY`. The client sends a snapshot after an AI turn only when **Blender Sync** is enabled in the Roblox GUI settings.
+All three routes require `Authorization: Bearer NOVA_API_KEY`. The client sends a snapshot after an AI turn only when **3D Sync** is enabled in the Roblox GUI settings.
 
 The backend validates project IDs, object IDs, object classes, object counts, request size, and property map sizes. It writes snapshots to `NOVA_DATA_DIR/blender-projects` using a temporary file and atomic rename.
 
