@@ -6,12 +6,14 @@ on:
       - "server/**"
       - "blender/**"
       - "src/**"
+      - "render.yaml"
       - ".github/workflows/backend-checks.yml"
   pull_request:
     paths:
       - "server/**"
       - "blender/**"
       - "src/**"
+      - "render.yaml"
       - ".github/workflows/backend-checks.yml"
 
 jobs:
@@ -28,6 +30,9 @@ jobs:
       - name: Run backend tests
         run: npm test
         working-directory: server
+      - name: Validate Render Blueprint
+        run: |
+          ruby -e 'require "yaml"; spec = YAML.load_file("render.yaml"); service = spec.fetch("services").first; abort "Expected one Node web service" unless spec.fetch("services").length == 1 && service["type"] == "web" && service["runtime"] == "node"; abort "Missing health check" unless service["healthCheckPath"] == "/health"; abort "Missing generated NOVA_API_KEY" unless service.fetch("envVars").any? { |item| item["key"] == "NOVA_API_KEY" && item["generateValue"] == true }; puts "Render Blueprint YAML is valid."'
 
   check-blender-addon:
     runs-on: ubuntu-latest
