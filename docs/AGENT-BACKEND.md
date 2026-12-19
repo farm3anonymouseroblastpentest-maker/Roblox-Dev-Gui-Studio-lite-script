@@ -9,11 +9,11 @@ The backend keeps AI-provider and search credentials off the public Roblox Lua c
 3. Set the **Root Directory** to `server`.
 4. Set the build command to `npm install` (there are no external dependencies).
 5. Set the start command to `npm start`.
-6. Add the environment variables from `.env.example`.
+6. Add the environment variables from [server/.env.example](../server/.env.example).
 7. Deploy and open `https://YOUR-SERVICE.onrender.com/health`.
-8. Copy the generated `NOVA_API_KEY` into the GUI's server access key field.
+8. Copy the configured `NOVA_API_KEY` into the GUI's server access key field.
 
-Use a long random key for NOVA_API_KEY. In production, protected endpoints reject requests when that key is missing. Do not commit any real keys to GitHub.
+Use a long random key for NOVA_API_KEY. In production, protected endpoints reject requests when that key is missing. Do not commit real keys to GitHub. Render and other hosts can have sleeping, bandwidth, execution, or usage limits on free tiers; check the current host terms before relying on always-on operation.
 
 ## Required AI settings
 
@@ -25,7 +25,9 @@ The AI provider key stays on the backend. The client only sends the NOVA server 
 
 ## Optional web research
 
-Set `BRAVE_SEARCH_API_KEY` to enable the `web_search` agent tool. The backend calls Brave Search's web endpoint and returns titles, URLs, and snippets. The model is instructed to cite URLs it used. This is a separate service and may have pricing, quota, or rate limits; it is not an unlimited-free-search promise.
+Set `BRAVE_SEARCH_API_KEY` to enable the `web_search` agent tool. NOVA uses Brave's LLM Context endpoint, which is designed for agents and returns extracted text chunks and source metadata rather than only short search snippets.
+
+The agent can request standard or deep context. Standard research requests up to about 8,192 context tokens; deep requests up to about 16,384 context tokens and more source URLs. These are search-context budgets, not a guarantee that every result contains that much content. Brave requires a separate API key and plan. Check its current pricing and quota; this is not an unlimited-free-search promise.
 
 ## Optional Creator Store research
 
@@ -33,7 +35,7 @@ Set `ROBLOX_API_KEY` to enable `creator_store_search`. The key should have the R
 
 `POST https://apis.roblox.com/toolbox-service/v2/assets:search`
 
-Supported categories exposed to NOVA: Model, Audio, Decal, Plugin, MeshPart, Video, and FontFamily. Search results are recommendations only. The backend does not insert marketplace assets into the user's place. The developer must review the asset, creator, permissions, and purchase details before using it.
+Supported categories exposed to NOVA: Model, Audio, Decal, Plugin, MeshPart, Video, and FontFamily. Search results include asset IDs and Creator Store links where the API returns enough information. The backend does not insert marketplace assets into the user's place. The developer must review the asset, creator, permissions, and purchase details before using it.
 
 ## Endpoints
 
@@ -55,9 +57,20 @@ Protected POST requests require `Authorization: Bearer NOVA_API_KEY`.
 }
 ```
 
+## Example web research request
+
+```json
+{
+  "query": "Roblox Studio terrain generation best practices",
+  "depth": "deep",
+  "count": 8
+}
+```
+
 ## Limits and privacy
 
 - A basic per-IP in-memory rate limit is included. It resets when the service restarts and is not a replacement for platform-level rate limits.
 - The backend does not save chats. Project history remains in the local project JSON file on the client unless a future account-backed storage feature is added.
-- Do not use a shared/public backend key as a permanent identity system. It can be extracted from a client script; use per-user authentication and stronger server-side rate controls before distributing the GUI publicly.
-- Free AI and search providers have limits. NOVA cannot force unlimited free usage or bypass provider quotas.
+- The NOVA access key is bundled into the client settings and can be extracted by someone who has the script. It is a basic abuse barrier, not secure per-user identity. Use per-user authentication and stronger server-side rate controls before distributing the GUI publicly.
+- Do not use Roblox session cookies or .ROBLOSECURITY tokens in this service. Use supported Open Cloud credentials.
+- Free AI and search providers have limits. NOVA cannot force unlimited free inference or bypass provider quotas.
