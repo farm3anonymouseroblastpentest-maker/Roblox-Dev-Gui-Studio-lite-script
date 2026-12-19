@@ -343,12 +343,13 @@ local function rememberProjectNote(project, note)
     saveProjects()
 end
 
-local function findAiObject(id)
-    if type(id) ~= "string" or id == "" then return nil end
+local function findAiObject(id, project)
+    if type(id) ~= "string" or id == "" or not project then return nil end
+    local scopedId = project.id .. "::" .. id
     local folder = workspace:FindFirstChild("NOVA AI Builds")
     if not folder then return nil end
     for _, object in ipairs(folder:GetDescendants()) do
-        if object:GetAttribute(OBJECT_ID_ATTRIBUTE) == id then return object end
+        if object:GetAttribute(OBJECT_ID_ATTRIBUTE) == scopedId then return object end
     end
     return nil
 end
@@ -446,7 +447,7 @@ local function resolveParent(project, parentId)
         return ensureProjectBuildRoot(project)
     end
     if parentId == "Lighting" then return Lighting end
-    return findAiObject(parentId) or ensureProjectBuildRoot(project)
+    return findAiObject(parentId, project) or ensureProjectBuildRoot(project)
 end
 
 local function applyOperations(project, operations)
@@ -459,7 +460,7 @@ local function applyOperations(project, operations)
             local objectId = tostring(operation.id or "")
             if objectId == "" then error("Operation " .. index .. " is missing an id") end
             if action == "delete" then
-                local existing = findAiObject(objectId)
+                local existing = findAiObject(objectId, project)
                 if existing then existing:Destroy(); applied = applied + 1 end
                 return
             end
@@ -467,10 +468,10 @@ local function applyOperations(project, operations)
             local className = operation.class
             if action == "create" then
                 if not allowedClasses[className] then error("Blocked class: " .. tostring(className)) end
-                local object = findAiObject(objectId)
+                local object = findAiObject(objectId, project)
                 if object then object:Destroy() end
                 object = Instance.new(className)
-                object:SetAttribute(OBJECT_ID_ATTRIBUTE, objectId)
+                object:SetAttribute(OBJECT_ID_ATTRIBUTE, project.id .. "::" .. objectId)
                 object.Parent = resolveParent(project, operation.parent)
                 for property, value in pairs(operation.properties or {}) do
                     local propertyOk, propertyError = assignProperty(object, className, property, value)
@@ -478,7 +479,7 @@ local function applyOperations(project, operations)
                 end
                 applied = applied + 1
             elseif action == "update" then
-                local object = findAiObject(objectId)
+                local object = findAiObject(objectId, project)
                 if not object then error("Cannot update missing object id: " .. objectId) end
                 className = object.ClassName
                 for property, value in pairs(operation.properties or {}) do
@@ -632,7 +633,13 @@ end
 -- Create the glass-style interface.
 local parentGui
 pcall(function()
-    parentGui = (type(gethui) == "function" and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local hiddenUi
+    if type(gethui) == "function" then
+        local hiddenOk, hiddenResult = pcall(gethui)
+        if hiddenOk then hiddenUi = hiddenResult end
+    end
+    parentGui = hiddenUi or playerGui
     local old = parentGui:FindFirstChild("NovaDevStudioGui")
     if old then old:Destroy() end
     gui = Instance.new("ScreenGui")
