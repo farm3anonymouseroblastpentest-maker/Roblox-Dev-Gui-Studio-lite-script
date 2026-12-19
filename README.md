@@ -42,7 +42,7 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 - OpenAI-compatible chat-completions endpoint.
 - Optional Brave LLM Context research tool for extracted web content and source URLs.
 - Optional official Roblox Creator Store search tool for models, audio, decals, plugins, mesh parts, videos, and font families.
-- Authenticated Blender snapshot storage and project list/fetch APIs.
+- Authenticated 3D scene snapshot storage and project list/fetch APIs.
 - Basic request-size, rate-limit, and client-key checks.
 
 ## Quick setup
@@ -74,18 +74,15 @@ Set `ROBLOX_API_KEY` with the Roblox Open Cloud `creator-store-product:read` sco
 
 Search results are recommendations, not automatic insertions. The developer must review each asset's creator, permissions, content, and purchase details. The current client does not automatically insert these external assets.
 
-## Blender data flow and limits
+## 3D scene sync, preview, and limits
 
-1. Enable Blender Sync in the NOVA GUI settings.
-2. After an AI build turn, the Roblox client sends the generated scene snapshot to the authenticated backend.
-3. In desktop Blender, connect the extension to the same backend and refresh projects.
-4. Sync a project to rebuild editable objects in a dedicated Blender collection.
-5. Edit the geometry/materials as needed and export GLB.
-6. Manually import the GLB into Roblox Studio's [3D Importer](https://create.roblox.com/docs/studio/importer).
+1. Enable **3D Sync** in the NOVA GUI settings.
+2. After a successful AI build turn, the Roblox client sends the generated scene snapshot to the authenticated backend.
+3. On your phone, open the backend's `/mobile` page, enter the same backend URL and NOVA access key, and load the project.
+4. Drag to rotate and pinch to zoom. Export a basic GLB model or download the full NOVA scene JSON backup.
+5. Desktop users can also connect the optional Blender extension to the same backend for fuller editing, then export GLB.
 
-This is currently a one-way bridge from NOVA scene data into Blender. Blender edits are not yet translated back into Roblox build operations. Roblox-specific decals, sounds, some lighting effects, scripts, terrain voxels, and Marketplace downloads are not fully recreated as Blender-native assets.
-
-Blender is desktop software and is not required for phone users. The new `/mobile` browser viewer provides a lightweight preview and GLB export. Full Blender editing still requires a desktop Blender installation, and importing GLB into Roblox Studio requires a supported desktop Studio workflow.
+The phone viewer is a lightweight preview/export companion, not a complete replacement for Blender. It recreates basic parts and simple lights; Roblox-only decals, scripts, sounds, terrain voxels, Marketplace assets, and some lighting effects are not converted into full 3D geometry. Blender edits are not automatically sent back to Roblox build operations. Importing a GLB into a Roblox place still requires a supported desktop Roblox Studio workflow.
 
 Snapshots are written to the backend filesystem under `NOVA_DATA_DIR/blender-projects`. On a hosting provider without persistent disk, files may disappear on service restart/redeploy. Do not assume that project snapshots are permanent until a persistent disk or database is configured.
 
