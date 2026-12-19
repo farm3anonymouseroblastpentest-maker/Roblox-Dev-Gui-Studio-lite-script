@@ -400,8 +400,8 @@ local allowedProperties = {
         Neutral=true, AllowTeamChangeOnTouch=true, Duration=true, Enabled=true},
     Model = {Name=true},
     Folder = {Name=true},
-    Decal = {Name=true, Texture=true, Transparency=true, Color=true, Face=true},
-    Texture = {Name=true, Texture=true, Transparency=true, Color=true, Face=true,
+    Decal = {Name=true, Texture=true, Transparency=true, Color3=true, Face=true},
+    Texture = {Name=true, Texture=true, Transparency=true, Color3=true, Face=true,
         StudsPerTileU=true, StudsPerTileV=true},
     SpecialMesh = {Name=true, MeshId=true, TextureId=true, MeshType=true, Scale=true, Offset=true, VertexColor=true},
     PointLight = {Name=true, Brightness=true, Range=true, Color=true, Enabled=true, Shadows=true},
@@ -450,7 +450,7 @@ local function assignProperty(object, className, property, value)
     if property == "Size" or property == "Position" or property == "Orientation" or property == "Scale" or property == "Offset" or property == "VertexColor" then
         converted = toVector3(value)
         if not converted then return false, "Expected a 3-number array for " .. property end
-    elseif property == "Color" or property == "Decay" then
+    elseif property == "Color" or property == "Color3" or property == "Decay" then
         converted = toColor3(value)
         if not converted then return false, "Expected a hex color or RGB array" end
     elseif property == "Material" then
