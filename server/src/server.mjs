@@ -145,6 +145,16 @@ async function listBlenderProjects() {
     }));
 }
 
+async function removeBlenderSnapshot(projectId) {
+  await ensureBlenderStoreLoaded();
+  blenderProjects.delete(projectId);
+  try {
+    await fs.unlink(path.join(blenderDataDirectory, projectId + '.json'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
 async function getBlenderProject(projectId) {
   await ensureBlenderStoreLoaded();
   return blenderProjects.get(projectId) || null;
@@ -652,5 +662,5 @@ export {
   buildTools, resolveModel, searchWeb, searchCreatorStore,
   normalizeAsset, normalizeCreatorStoreResponse, validateMessages,
   validateBlenderSnapshot, saveBlenderSnapshot, listBlenderProjects,
-  getBlenderProject, handler,
+  getBlenderProject, removeBlenderSnapshot, handler,
 };
