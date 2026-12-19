@@ -14,7 +14,7 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 - Type "Remember: ..." in a project's chat to save a manual project note.
 - Touch-friendly, draggable, minimizable glass-style window.
 - Backend settings include a Test Backend button.
-- Safe structured build operations create, update, and delete only allow-listed generated Instances.
+- Safe structured build operations create, update, and delete only allow-listed generated Instances, including WedgeParts, CornerWedgeParts, SpawnLocations, Decals, Textures, and SpecialMeshes for more varied builds.
 - Stable object IDs are scoped by project so two projects cannot accidentally update each other's generated objects.
 - Projects and chats persist locally when the executor supports the required file APIs. Otherwise they last only for the current session.
 
