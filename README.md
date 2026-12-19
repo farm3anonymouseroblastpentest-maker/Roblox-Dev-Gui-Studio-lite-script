@@ -48,7 +48,7 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 ## Quick setup
 
 1. In Render, choose **New → Blueprint** and connect this GitHub repository. Render reads the included `render.yaml` setup.
-2. Enter your Google AI Studio API key when Render prompts for `AI_API_KEY`. The Blueprint generates `NOVA_API_KEY) automatically.
+2. Enter your Google AI Studio API key when Render prompts for `AI_API_KEY`. The Blueprint generates `NOVA_API_KEY` automatically.
 3. Deploy the service, then copy the generated `NOVA_API_KEY` from the Render service's Environment page.
 4. In Roblox Studio Lite, run [src/NovaDevStudio.lua](src/NovaDevStudio.lua).
 5. Open the gear icon and enter your backend URL ending in `/v1/chat/completions`, paste the generated NOVA key, save settings, and press Test Backend.
