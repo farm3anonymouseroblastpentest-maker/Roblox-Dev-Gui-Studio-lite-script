@@ -586,7 +586,7 @@ async function handler(req, res) {
     return json(res, 200, {
       ok: true,
       name: 'NOVA Agent',
-      version: '0.5.0',
+      version: '0.5.1',
       aiConfigured: Boolean(process.env.AI_API_KEY),
       blenderBridgeConfigured: true,
       blenderProjectCount: blenderProjects.size,
