@@ -23,6 +23,24 @@ Use a long random key for NOVA_API_KEY. In production, protected endpoints rejec
 
 The AI provider key stays on the backend. The client only sends the NOVA server access key. If a provider does not support OpenAI-compatible chat completions and function/tool calling, use a compatible adapter or another provider.
 
+## Free-friendly AI setup (Gemini)
+
+The repository's recommended starting configuration uses Google's OpenAI-compatible Gemini endpoint:
+
+- `AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
+- `AI_MODEL=gemini-3.5-flash-lite`
+- `AI_API_KEY=` your key from Google AI Studio
+
+Gemini documents OpenAI-compatible chat completions and function calling, which NOVA needs for its optional research tools:
+- [OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai)
+- [Current model list](https://ai.google.dev/gemini-api/docs/models)
+- [Pricing and free tier](https://ai.google.dev/gemini-api/docs/pricing)
+- [Rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+
+Google currently lists Gemini 3.5 Flash-Lite with free input and output tokens on eligible Free Tier projects. That is not unlimited: requests per minute, input tokens per minute, and requests per day are capped per project and can change. Some projects may not be eligible for Free Tier. Check the active limits in AI Studio before relying on it.
+
+Important privacy note: Google's pricing page says Free Tier content is used to improve Google's products. Do not send private credentials, player personal information, or confidential game code through a Free Tier project. The backend keeps your API key server-side, but the prompt content still goes to the provider.
+
 ## Optional web research
 
 Set `BRAVE_SEARCH_API_KEY` to enable the `web_search` agent tool. NOVA uses Brave's LLM Context endpoint, which is designed for agents and returns extracted text chunks and source metadata rather than only short search snippets.
