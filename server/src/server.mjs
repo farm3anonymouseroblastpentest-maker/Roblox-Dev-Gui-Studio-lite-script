@@ -12,7 +12,8 @@ const RATE_LIMIT_MAX = 30;
 const rateBuckets = new Map();
 
 const ASSET_TYPES = new Set(['Model', 'Audio', 'Decal', 'Plugin', 'MeshPart', 'Video', 'FontFamily']);
-const DEFAULT_AI_BASE_URL = 'https://api.openai.com/v1/chat/completions';
+const DEFAULT_AI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+const DEFAULT_AI_MODEL = 'gemini-3.5-flash-lite';
 
 function json(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -309,7 +310,7 @@ async function createCompletion(body) {
 
   const messages = [{ role: 'system', content: buildSystemMessage() }, ...validateMessages(body.messages)];
   const tools = buildTools();
-  const model = process.env.AI_MODEL || String(body.model || 'default');
+  const model = process.env.AI_MODEL || String(body.model || DEFAULT_AI_MODEL);
   const requestPayload = {
     model,
     messages,
@@ -338,6 +339,13 @@ async function createCompletion(body) {
     if (!calls.length) return upstream;
 
     if (round === MAX_TOOL_ROUNDS) {
+      for (const call of calls.slice(0, 4)) {
+        messages.push({
+          role: 'tool',
+          tool_call_id: call.id,
+          content: JSON.stringify({ available: false, error: 'NOVA search round limit reached. Use the results already collected.' }),
+        });
+      }
       messages.push({ role: 'system', content: 'Stop searching now. Summarize the verified findings, show source URLs, and return the required JSON object.' });
       delete requestPayload.tools;
       delete requestPayload.tool_choice;
@@ -406,6 +414,9 @@ async function handler(req, res) {
       name: 'NOVA Agent',
       version: '0.2.0',
       aiConfigured: Boolean(process.env.AI_API_KEY),
+    recommendedProvider: 'Gemini API OpenAI compatibility',
+    defaultModel: process.env.AI_MODEL || DEFAULT_AI_MODEL,
+    defaultBaseUrl: process.env.AI_BASE_URL || DEFAULT_AI_BASE_URL,
       webResearchConfigured: Boolean(process.env.BRAVE_SEARCH_API_KEY),
       creatorStoreConfigured: Boolean(process.env.ROBLOX_API_KEY),
       clientAuthRequired: NODE_ENV === 'production',
