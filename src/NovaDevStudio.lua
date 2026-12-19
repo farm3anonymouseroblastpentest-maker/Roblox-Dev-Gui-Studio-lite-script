@@ -118,6 +118,7 @@ end
 local function makeText(parent, text, size, color, font)
     local label = Instance.new("TextLabel")
     label.BackgroundTransparency = 1
+    label.ZIndex = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 1
     label.Text = text or ""
     label.TextColor3 = color or palette.text
     label.TextSize = size or 14
@@ -130,6 +131,7 @@ end
 
 local function makeButton(parent, text, size, position, primary)
     local button = Instance.new("TextButton")
+    button.ZIndex = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 1
     button.Size = size
     button.Position = position
     button.BackgroundColor3 = primary and palette.violet or palette.panelSoft
@@ -147,6 +149,7 @@ end
 
 local function makeInput(parent, placeholder, size, position, multiline)
     local box = Instance.new("TextBox")
+    box.ZIndex = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 1
     box.Size = size
     box.Position = position
     box.BackgroundColor3 = palette.background
@@ -775,7 +778,7 @@ local chatLayout = Instance.new("UIListLayout")
 chatLayout.Padding = UDim.new(0, 9)
 chatLayout.Parent = chatList
 
-local copyButton = makeButton(editorView, "COPY LAST REPLY", UDim2.fromOffset(140, 32), UDim2.new(0, 2, 1, -38), false)
+local copyButton = makeButton(editorView, "COPY", UDim2.fromOffset(36, 32), UDim2.new(0, 2, 1, -38), false)
 copyButton.MouseButton1Click:Connect(function()
     local clipboard = setclipboard or toclipboard
     if type(clipboard) == "function" and lastAssistantReply ~= "" then
@@ -786,7 +789,7 @@ copyButton.MouseButton1Click:Connect(function()
     end
 end)
 
-chatInput = makeInput(editorView, "Describe what to build or improve…", UDim2.new(1, -238, 0, 40), UDim2.new(0, 148, 1, -42), false)
+chatInput = makeInput(editorView, "Describe what to build or improve…", UDim2.new(1, -130, 0, 40), UDim2.new(0, 42, 1, -42), false)
 local sendButton = makeButton(editorView, "SEND  ↑", UDim2.fromOffset(80, 40), UDim2.new(1, -84, 1, -42), true)
 local function sendCurrentMessage()
     local text = string.gsub(chatInput.Text or "", "^%s*(.-)%s*$", "%1")
