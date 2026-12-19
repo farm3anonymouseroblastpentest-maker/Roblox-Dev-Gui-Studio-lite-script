@@ -361,4 +361,6 @@ test('mobile companion route serves the browser viewer without exposing project 
   assert.match(res.headers['Content-Type'], /text\/html/);
   assert.match(String(res.body), /NOVA MOBILE 3D STUDIO/);
   assert.match(String(res.body), /\/api\/blender\/projects/);
+  assert.match(String(res.body), /OPEN LOCAL JSON BACKUP/);
+  assert.match(String(res.body), /function validateLocalSnapshot/);
 });
