@@ -48,6 +48,22 @@ jobs:
               archive.write(source / "__init__.py", "__init__.py")
               archive.write(source / "blender_manifest.toml", "blender_manifest.toml")
           PY
+      - name: Validate Blender manifest and extension package
+        run: |
+          python - <<'PY'
+          import tomllib
+          from zipfile import ZipFile
+          from pathlib import Path
+          manifest = tomllib.loads(Path("blender/nova_blender_bridge/blender_manifest.toml").read_text())
+          required = {"schema_version", "id", "version", "name", "tagline", "maintainer", "type", "blender_version_min", "license"}
+          missing = required.difference(manifest)
+          assert not missing, f"Missing manifest fields: {sorted(missing)}"
+          assert manifest["type"] == "add-on"
+          with ZipFile("NOVA-Blender-Bridge-0.1.1.zip") as archive:
+              names = set(archive.namelist())
+          assert {"__init__.py", "blender_manifest.toml"}.issubset(names), names
+          print("Blender manifest and install package are valid.")
+          PY
       - name: Upload installable Blender extension
         uses: actions/upload-artifact@v4
         with:
