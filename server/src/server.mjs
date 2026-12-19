@@ -131,6 +131,24 @@ function normalizeAsset(entry) {
   };
 }
 
+function normalizeCreatorStoreResponse(data, query, category, pageNumber) {
+  const collection = data && data.creatorStoreAssets;
+  const rawItems = Array.isArray(collection) ? collection
+    : collection && Array.isArray(collection.items) ? collection.items
+    : Array.isArray(data && data.items) ? data.items
+    : Array.isArray(data && data.assets) ? data.assets
+    : [];
+  return {
+    available: true,
+    source: 'Roblox Creator Store',
+    query,
+    category,
+    pageNumber,
+    nextPageToken: (data && data.nextPageToken) || (collection && collection.nextPageToken) || null,
+    assets: rawItems.map(normalizeAsset).filter((asset) => asset.id),
+  };
+}
+
 async function searchCreatorStore(args) {
   const query = String(args.query || '').trim().slice(0, 160);
   const category = ASSET_TYPES.has(args.category) ? args.category : 'Model';
@@ -160,21 +178,7 @@ async function searchCreatorStore(args) {
     }),
   });
 
-  const container = data.creatorStoreAssets || data;
-  const rawItems = Array.isArray(container.items) ? container.items
-    : Array.isArray(data.items) ? data.items
-    : Array.isArray(data.assets) ? data.assets
-    : [];
-  const assets = rawItems.map(normalizeAsset).filter((asset) => asset.id);
-  return {
-    available: true,
-    source: 'Roblox Creator Store',
-    query,
-    category,
-    pageNumber,
-    nextPageToken: container.nextPageToken || data.nextPageToken || null,
-    assets,
-  };
+  return normalizeCreatorStoreResponse(data, query, category, pageNumber);
 }
 
 async function searchWeb(args) {
@@ -476,4 +480,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
 }
 
-export { buildTools, searchWeb, searchCreatorStore, handler };
+export { buildTools, searchWeb, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, handler };
