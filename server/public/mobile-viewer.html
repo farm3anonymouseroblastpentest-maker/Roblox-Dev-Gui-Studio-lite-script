@@ -152,6 +152,7 @@
         const health = await healthResponse.json();
         if (health.ok !== true) throw new Error('This URL is not a NOVA backend.');
         const data = await api('/api/blender/projects');
+        localSnapshotOverride = null;
         projectSelect.innerHTML = '';
         const projects = Array.isArray(data.projects) ? data.projects : [];
         if (!projects.length) {
@@ -174,6 +175,7 @@
       try {
         setStatus('Refreshing projects…');
         const data = await api('/api/blender/projects');
+        localSnapshotOverride = null;
         const previous = projectSelect.value;
         projectSelect.innerHTML = '';
         const projects = Array.isArray(data.projects) ? data.projects : [];
