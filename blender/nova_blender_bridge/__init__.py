@@ -316,7 +316,8 @@ def _build_snapshot(snapshot):
     if int(snapshot.get("formatVersion", 1)) != 1:
         raise RuntimeError("This NOVA snapshot format is not supported by this Blender add-on.")
     project_name = str(snapshot.get("name") or "Untitled Project")
-    collection_name = _COLLECTION_PREFIX + project_name[:90]
+    project_id = str(snapshot.get("projectId") or "project")
+    collection_name = _COLLECTION_PREFIX + project_name[:70] + " [" + project_id[:12] + "]"
     _remove_old_collection(collection_name)
     collection = bpy.data.collections.new(collection_name)
     bpy.context.scene.collection.children.link(collection)
