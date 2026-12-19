@@ -78,9 +78,9 @@
       <div class="actions">
         <button id="fitBtn" disabled>FIT VIEW</button>
         <button id="glbBtn" class="primary" disabled>EXPORT GLB</button>
-        <button id="jsonBtn" disabled>BACK UP JSON</button>
+        <button id="jsonBtn" disabled>BACK UP JSON</button>\n        <button id="reviewBtn" class="primary" disabled>AI VISUAL REVIEW</button>
       </div>
-      <p class="hint">Drag to rotate. Pinch or use the mouse wheel to zoom. GLB export is a basic 3D model; Roblox-only decals, scripts, sounds, terrain, and some special assets are not included as native model geometry.</p>
+      <pre id="reviewResult" style="display:none;white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:#0e1222;border:1px solid #41486e;border-radius:10px;padding:12px;font:13px/1.55 system-ui;color:var(--text);margin-top:10px"></pre>\n      <p class="hint">Drag to rotate. Pinch or use the mouse wheel to zoom. GLB export is a basic 3D model; Roblox-only decals, scripts, sounds, terrain, and some special assets are not included as native model geometry.</p>
       <h2 style="margin-top:15px">Scene objects</h2>
       <div id="objectList"><div class="objectRow"><span>No project loaded</span><span>—</span></div></div>
     </section>
@@ -140,7 +140,7 @@
       el('loadBtn').disabled = !connected || !projectSelect.value;
       el('fitBtn').disabled = !loaded;
       el('glbBtn').disabled = !loaded;
-      el('jsonBtn').disabled = !loaded;
+      el('jsonBtn').disabled = !loaded;\n      el('reviewBtn').disabled = !loaded || !connected;
       projectSelect.disabled = !connected;
     }
     async function connect() {
@@ -470,6 +470,39 @@
     function safeFileName(value) {
       return String(value||'nova-project').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'nova-project';
     }
+    async function reviewVisualBuild() {
+      if (!currentSnapshot) { setStatus('Load a scene before requesting a visual review.','bad'); return; }
+      const button=el('reviewBtn');
+      const output=el('reviewResult');
+      try {
+        if (!renderer || !projectRoot) throw new Error('The 3D preview is unavailable. Load the scene again before reviewing.');
+        button.disabled=true;
+        button.textContent='REVIEWING…';
+        setStatus('Capturing the current NOVA Mobile 3D Studio view…');
+        renderer.render(scene,camera);
+        const image=renderer.domElement.toDataURL('image/jpeg',0.78);
+        if (!image || image.length < 1000) throw new Error('Could not capture the rendered 3D preview.');
+        setStatus('Sending the rendered scene to NOVA vision AI…');
+        const result=await api('/api/visual-review',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            projectId:currentSnapshot.projectId,
+            name:currentSnapshot.name,
+            model:currentSnapshot.model || 'server-default',
+            image,
+          }),
+        });
+        output.textContent=result.review || 'The AI returned an empty review.';
+        output.style.display='block';
+        setStatus('Visual review complete • '+String(result.model||'configured model'),'good');
+      } catch(error) {
+        setStatus(error.message||String(error),'bad');
+      } finally {
+        button.disabled=!currentSnapshot || !accessKey;
+        button.textContent='AI VISUAL REVIEW';
+      }
+    }
     function exportJson() {
       if (!currentSnapshot) return;
       const blob=new Blob([JSON.stringify(currentSnapshot,null,2)],{type:'application/json'});
@@ -537,7 +570,7 @@
     el('projectSelect').addEventListener('change',()=>setButtons(Boolean(accessKey),Boolean(currentSnapshot)));
     el('fitBtn').addEventListener('click',fitView);
     el('glbBtn').addEventListener('click',exportGlb);
-    el('jsonBtn').addEventListener('click',exportJson);
+    el('jsonBtn').addEventListener('click',exportJson);\n    el('reviewBtn').addEventListener('click',reviewVisualBuild);
     try { initScene(); viewerMessage.textContent='Connect to NOVA and load a synced project.'; }
     catch (error) {
       viewerMessage.textContent='3D preview could not initialize. A 2D preview will be shown when a project loads.';
