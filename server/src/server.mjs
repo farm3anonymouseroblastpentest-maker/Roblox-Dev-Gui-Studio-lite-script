@@ -262,7 +262,7 @@ function buildSystemMessage() {
     'Use web_search for research and creator_store_search for Roblox Creator Store assets when those tools are available. If a tool is unavailable, explain that the service is not configured rather than pretending to search.',
     'The client expects one JSON object as the final assistant message, with this structure: {"reply":"...","operations":[...]}. Do not use Markdown fences around the JSON. Operations are validated again by the Roblox client. Never put executable Lua in operations. Provide gameplay Luau as reviewed source text in reply only.',
     'Preserve the project description and conversation context. If asked to improve an earlier build, use stable IDs and update the existing objects rather than creating a second unrelated version.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 function validateMessages(input) {
@@ -335,7 +335,7 @@ async function createCompletion(body) {
     const choice = upstream.choices && upstream.choices[0];
     const message = choice && choice.message;
     const calls = message && Array.isArray(message.tool_calls) ? message.tool_calls : [];
-    if (!calls.length || round === MAX_TOOL_ROUNDS) return upstream;
+    if (!calls.length) return upstream;
 
     if (round === MAX_TOOL_ROUNDS) {
       messages.push({ role: 'system', content: 'Stop searching now. Summarize the verified findings, show source URLs, and return the required JSON object.' });
