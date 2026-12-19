@@ -63,7 +63,7 @@ The backend serves a phone-friendly 3D viewer at `/mobile`, and the repository a
 
 - Set `NOVA_DATA_DIR` to a writable folder. The default is `./data`; for a host with persistent disk, point it at the mounted disk path (for example `/var/data` if that is the path configured by your host).
 - Without a persistent disk, the backend still stores snapshots on its local filesystem, but the hosting provider may erase that data on restart or redeploy.
-- Use the same `NOVA_API_KEY` in the Roblox GUI and Blender add-on.
+- Use the same `NOVA_API_KEY` in the Roblox GUI and the optional browser viewer or Blender add-on.
 
 ### API routes
 
@@ -77,15 +77,15 @@ The backend validates project IDs, object IDs, object classes, object counts, re
 
 ### Data flow
 
-1. NOVA's Roblox client applies a safe set of generated build operations in its current session.
-2. The client merges those operations into a project scene snapshot and sends it to the backend when **3D Sync** is enabled.
-3. The Blender extension lists the project's saved snapshot and reconstructs an editable collection in Blender.
-4. You can edit the model in Blender, then export a GLB.
-5. Import that GLB into Roblox Studio using the [official 3D Importer](https://create.roblox.com/docs/studio/importer).
+1. NOVA's Roblox client applies its allow-listed build operations in the current editing session.
+2. When **3D Sync** is enabled, the client sends the project's scene snapshot to the authenticated backend after a successful AI build turn.
+3. For phone preview, open `https://YOUR-SERVICE.onrender.com/mobile`, enter the backend URL and access key, then connect and load the project.
+4. The browser viewer provides touch rotation, zoom, a basic GLB export, and a full scene JSON backup. Desktop users can instead use the Blender extension to rebuild an editable Blender collection.
+5. Import exported GLB into Roblox Studio using the [official 3D Importer](https://create.roblox.com/docs/studio/importer). That import step requires a supported desktop Studio workflow.
 
-This is a one-way geometry snapshot bridge today: Blender edits are not automatically sent back as Roblox operations. The exported GLB is the return path and must be manually imported in Studio.
+The mobile viewer is a lightweight companion, not a complete Blender replacement. It recreates basic parts and simple lights; Roblox-specific decals, scripts, sounds, terrain, Marketplace assets, and some visual effects are not converted into full native geometry. Edits made in the mobile viewer or Blender are not automatically written back to the live Roblox session.
 
-See [blender/README.md](../blender/README.md) for installing and using the extension.
+See [blender/README.md](../blender/README.md) for desktop Blender setup.
 
 ## Other endpoints
 
