@@ -1,11 +1,11 @@
 --[[
   Roblox Dev GUI Studio Lite - NOVA
-  Version: 0.1.0
+  Version: 0.4.0
   Run in your own Roblox Studio Lite editing session with a compatible executor.
   Only safe, allow-listed Instance operations are applied. AI-generated Lua is
   never automatically executed.
 ]]
-local VERSION = "0.3.0"
+local VERSION = "0.4.0"
 local APP_NAME = "NOVA • DEV STUDIO"
 local DATA_DIR = "RobloxDevGuiStudioLite"
 local PROJECTS_FILE = DATA_DIR .. "/projects.json"
@@ -1009,7 +1009,7 @@ local keyLabel = makeText(settingsCard, "NOVA SERVER ACCESS KEY (NOT THE AI PROV
 keyLabel.Position = UDim2.fromOffset(18, 194)
 keyLabel.Size = UDim2.new(1, -36, 0, 20)
 apiKeyInput = makeInput(settingsCard, "Paste NOVA_API_KEY from your backend settings", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 217), false)
-local settingsNote = makeText(settingsCard, "Your AI provider key stays on the backend. The NOVA access key is saved locally; do not share your script or settings file.", 10, palette.muted)
+local settingsNote = makeText(settingsCard, "Your AI provider key stays on the backend. Blender Sync sends generated scene data to your NOVA backend when enabled.", 10, palette.muted)
 settingsNote.Position = UDim2.fromOffset(18, 263)
 settingsNote.Size = UDim2.new(1, -36, 0, 36)
 settingsNote.TextWrapped = true
@@ -1080,6 +1080,16 @@ saveSettingsButton.MouseButton1Click:Connect(function()
     saveSettings()
     settingsModal.Visible = false
     updateStatus("AI settings saved • " .. storageMode, palette.green)
+    if settings.blenderSync and getActiveProject() then
+        task.spawn(function()
+            local synced, result = syncProjectWithBlender(getActiveProject())
+            if synced then
+                updateStatus("Blender snapshot synced • " .. tostring(result.objectCount or 0) .. " objects", palette.green)
+            else
+                updateStatus("Blender sync: " .. tostring(result), palette.red)
+            end
+        end)
+    end
 end)
 
 -- Touch-friendly dragging.
