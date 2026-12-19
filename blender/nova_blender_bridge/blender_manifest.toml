@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "nova_blender_bridge"
-version = "0.1.0"
+version = "0.1.1"
 name = "NOVA Blender Bridge"
 tagline = "Sync NOVA Roblox projects into Blender and export GLB"
 maintainer = "NOVA Dev Studio contributors"
@@ -8,4 +8,5 @@ type = "add-on"
 website = "https://github.com/farm3anonymouseroblastpentest-maker/Roblox-Dev-Gui-Studio-lite-script"
 tags = ["Import-Export", "3D View"]
 blender_version_min = "4.2.0"
-license = ["SPDX:GPL-3.0-or-later"]
+license = ["SPDX:MIT"]
+permissions = ["network: Connect to your NOVA backend to sync project scenes"]
