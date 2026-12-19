@@ -573,7 +573,7 @@ async function reviewVisualScene(body) {
     throw error;
   }
   const image = String(body.image || '');
-  if (!/^data:image\\/(png|jpeg|webp);base64,/.test(image) || image.length > 3_500_000) {
+  if (!(image.startsWith('data:image/jpeg;base64,') || image.startsWith('data:image/png;base64,') || image.startsWith('data:image/webp;base64,')) || image.length > 3_500_000) {
     const error = new Error('The viewer image is missing or too large. Capture a smaller preview and try again.');
     error.statusCode = 400;
     throw error;
@@ -710,7 +710,9 @@ async function handler(req, res) {
       return json(res, 200, project);
     }
     const body = req.method === 'POST' ? await readJsonBody(req, url.pathname === '/api/visual-review' ? 4 * 1024 * 1024 : MAX_BODY_BYTES) : {};
-    if (req.method === 'POST' && url.pathname === '/api/visual-review') {\n      return json(res, 200, await reviewVisualScene(body));\n    }\n    if (req.method === 'POST' && url.pathname === '/api/blender/sync') {
+    if (req.method === 'POST' && url.pathname === '/api/visual-review') {
+      return json(res, 200, await reviewVisualScene(body));
+    }\n    if (req.method === 'POST' && url.pathname === '/api/blender/sync') {
       const snapshot = await saveBlenderSnapshot(body);
       return json(res, 200, {
         ok: true,
