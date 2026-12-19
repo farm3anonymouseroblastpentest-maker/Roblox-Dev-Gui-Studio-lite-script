@@ -883,15 +883,50 @@ local closeButton = makeButton(topbar, "×", UDim2.fromOffset(36, 32), UDim2.new
 closeButton.MouseButton1Click:Connect(function() gui:Destroy() end)
 
 local minimized = false
+local expandedSize = UDim2.new(0.94, 0, 0.9, 0)
+local expandedPosition = UDim2.fromScale(0.5, 0.5)
+local expandedAnchorPoint = Vector2.new(0.5, 0.5)
+local expandedTitleSize = title.Size
+local expandedVersionVisible = version.Visible
+local expandedStatusVisible = statusLabel.Visible
+
 minimizeButton.MouseButton1Click:Connect(function()
     minimized = not minimized
     if minimized then
         hubView.Visible = false
         editorView.Visible = false
-        panel.Size = UDim2.new(0.94, 0, 0, 54)
+
+        -- The original 300x300 minimum prevented the panel from truly shrinking.
+        sizeConstraint.MinSize = Vector2.new(0, 0)
+        panel.AnchorPoint = Vector2.new(0.5, 0)
+        panel.Position = UDim2.new(0.5, 0, 0, 8)
+        panel.Size = UDim2.new(0, 220, 0, 54)
+
+        -- Keep the small restore bar visible without dimming or blocking the game.
+        backdrop.BackgroundTransparency = 1
+        backdropGradient.Transparency = NumberSequence.new(1)
+        title.Size = UDim2.new(1, -96, 1, 0)
+        version.Visible = false
+        statusLabel.Visible = false
+        minimizeButton.Text = "□"
     else
-        panel.Size = UDim2.new(0.94, 0, 0.9, 0)
-        if activeProjectId then editorView.Visible = true else hubView.Visible = true end
+        panel.AnchorPoint = expandedAnchorPoint
+        panel.Position = expandedPosition
+        panel.Size = expandedSize
+        sizeConstraint.MinSize = Vector2.new(300, 300)
+
+        backdrop.BackgroundTransparency = 0.16
+        backdropGradient.Transparency = NumberSequence.new(0)
+        title.Size = expandedTitleSize
+        version.Visible = expandedVersionVisible
+        statusLabel.Visible = expandedStatusVisible
+        minimizeButton.Text = "—"
+
+        if activeProjectId then
+            editorView.Visible = true
+        else
+            hubView.Visible = true
+        end
     end
 end)
 
