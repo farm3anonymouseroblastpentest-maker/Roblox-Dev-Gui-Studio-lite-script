@@ -15,11 +15,15 @@ The companion extension connects desktop Blender to the same NOVA Agent backend 
 
 This repository contains a Blender Extension package folder at `blender/nova_blender_bridge`.
 
-1. Download the repository to a desktop computer and ZIP the contents of `blender/nova_blender_bridge` (the ZIP should contain `blender_manifest.toml` and `__init__.py` at its root).
-2. In Blender, open **Edit → Preferences → Get Extensions**.
-3. Use the menu in the top-right of the Extensions view and choose **Install from Disk**.
-4. Select the ZIP, install **NOVA Blender Bridge**, and enable it.
-5. In the 3D Viewport, press **N** to open the sidebar and choose the **NOVA** tab.
+1. Open the repository's [GitHub Actions builds](https://github.com/farm3anonymouseroblastpentest-maker/Roblox-Dev-Gui-Studio-lite-script/actions) on a desktop computer.
+2. Open the latest successful **NOVA backend and Blender checks** run and download its `NOVA-Blender-Bridge-0.1.1` artifact.
+3. Extract the downloaded artifact ZIP. Inside it is the installable `NOVA-Blender-Bridge-0.1.1.zip` extension package.
+4. In Blender, open **Edit → Preferences → Get Extensions**.
+5. Use the menu in the top-right of the Extensions view and choose **Install from Disk**.
+6. Select the inner extension ZIP, install **NOVA Blender Bridge**, and enable it.
+7. In the 3D Viewport, press **N** to open the sidebar and choose the **NOVA** tab.
+
+You can also create the extension ZIP yourself by zipping the contents of `blender/nova_blender_bridge`; the extension ZIP root must contain `blender_manifest.toml` and `__init__.py`.
 
 The backend URL and access key are stored in Blender's user preferences rather than in each `.blend` project file.
 
