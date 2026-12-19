@@ -426,6 +426,7 @@ local function refreshProjectSceneSnapshot(project)
     local buildsFolder = workspace:FindFirstChild("NOVA AI Builds")
     local root = buildsFolder and buildsFolder:FindFirstChild(project.id)
     local fresh = {}
+    local objectCount = 0
     if root then
         local prefix = project.id .. "::"
         for _, object in ipairs(root:GetDescendants()) do
@@ -433,6 +434,7 @@ local function refreshProjectSceneSnapshot(project)
             if type(attribute) == "string" and string.sub(attribute, 1, #prefix) == prefix then
                 local id = string.sub(attribute, #prefix + 1)
                 if id ~= "" then
+                    objectCount = objectCount + 1
                     local parentId = "Project"
                     local parent = object.Parent
                     if parent and parent ~= root then
@@ -461,7 +463,7 @@ local function refreshProjectSceneSnapshot(project)
     end
     project.buildObjects = fresh
     project.updatedAt = os.time()
-    return #({}) -- registry is now refreshed from live workspace state
+    return objectCount -- registry is now refreshed from live workspace state
 end
 
 local function getBackendBaseUrl()
@@ -721,7 +723,7 @@ Work like a senior Roblox environment artist and technical level designer. Befor
 ITERATION / IMPROVEMENT RULES (highest priority):
 - Treat phrases like "make it better", "improve it", "upgrade it", "add detail", and "polish it" as requests to improve the EXISTING build, not replace it.
 - Preserve the current house/build footprint, overall shape, placement, scale, style, and parts that already work. Never restart, redesign, flatten, shrink, or randomly reposition the whole build unless the user explicitly asks for a redesign.
-- Make a short internal improvement plan before emitting operations. Choose only a few high-impact changes that directly improve the existing result; prefer careful polish over a huge operation dump.
+- Make a deliberate internal improvement plan before emitting operations: inspect the footprint and dimensions, identify the weakest visual areas, then plan a coordinated set of improvements. Do not stop after adding one or two random objects when the user asks for a broad improvement. For a house, consider a balanced combination of facade detailing, window/door framing, roof finishing, entrance/porch details, lighting, and landscaping; choose only the categories that fit the actual scene. A typical broad polish may use roughly 5-12 purposeful changes, but never add filler just to hit a number. Every addition must have a clear design purpose and fit the existing scale and style.
 - Use action="update" only for listed existing IDs, and change only the specific properties that need changing. Do not alter the Size or Position of major structural parts (foundation, walls, floors, roof) just to make them look different.
 - Use action="create" for genuinely new details that complement the existing design: for example window frames, door trim, roof accents, porch supports, steps, lighting, paths, garden beds, or tasteful landscaping. Position additions relative to the existing build's listed coordinates and dimensions.
 - Do not delete existing objects during an improvement unless the user specifically asks to remove them or an object is clearly broken and must be replaced. Never delete and recreate the whole house.
