@@ -8,6 +8,7 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const MAX_BODY_BYTES = 512 * 1024;
+const MOBILE_VIEWER_FILE = new URL('../public/mobile-viewer.html', import.meta.url);
 const MAX_TOOL_ROUNDS = 3;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 30;
@@ -237,7 +238,7 @@ async function fetchJson(url, options = {}, timeoutMs = 20_000) {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       Accept: 'application/json',
-      'User-Agent': 'NOVA-Dev-Studio/0.3',
+      'User-Agent': 'NOVA-Dev-Studio/0.5',
       ...(options.headers || {}),
     },
   });
@@ -569,12 +570,23 @@ async function handler(req, res) {
   }
 
   const url = new URL(req.url || '/', 'http://localhost');
+  if (req.method === 'GET' && url.pathname === '/mobile') {
+    const html = await fs.readFile(MOBILE_VIEWER_FILE);
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    });
+    res.end(html);
+    return;
+  }
   if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/')) {
     await ensureBlenderStoreLoaded();
     return json(res, 200, {
       ok: true,
       name: 'NOVA Agent',
-      version: '0.4.0',
+      version: '0.5.0',
       aiConfigured: Boolean(process.env.AI_API_KEY),
       blenderBridgeConfigured: true,
       blenderProjectCount: blenderProjects.size,
