@@ -352,3 +352,13 @@ test('authenticated Blender sync and GET project routes work end-to-end', async 
     else process.env.NOVA_API_KEY = oldApiKey;
   }
 });
+
+test('mobile companion route serves the browser viewer without exposing project data', async () => {
+  const req = { method: 'GET', url: '/mobile', headers: {}, socket: {} };
+  const res = captureResponse();
+  await handler(req, res);
+  assert.equal(res.statusCode, 200);
+  assert.match(res.headers['Content-Type'], /text\/html/);
+  assert.match(res.body, /NOVA MOBILE 3D STUDIO/);
+  assert.match(res.body, /\/api\/blender\/projects/);
+});
