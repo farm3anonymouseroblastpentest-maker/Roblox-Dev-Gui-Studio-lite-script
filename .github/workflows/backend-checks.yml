@@ -1,4 +1,4 @@
-name: NOVA backend and Blender checks
+name: NOVA backend, mobile viewer and Blender checks
 
 on:
   push:
