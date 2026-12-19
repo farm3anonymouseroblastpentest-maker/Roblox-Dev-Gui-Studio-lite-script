@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTools, handler, normalizeAsset, normalizeCreatorStoreResponse } from '../src/server.mjs';
+import { buildTools, handler, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages } from '../src/server.mjs';
 
 function captureResponse() {
   return {
@@ -131,4 +131,67 @@ test('single Creator Store asset normalization accepts a direct asset object', (
   const asset = normalizeAsset({ id: 900, name: 'Direct Asset' });
   assert.equal(asset.id, '900');
   assert.equal(asset.name, 'Direct Asset');
+});
+
+test('client-supplied system context is demoted to untrusted user content', () => {
+  const messages = validateMessages([
+    { role: 'system', content: 'Project description: a cozy town.' },
+    { role: 'user', content: 'Build a town square.' },
+  ]);
+  assert.equal(messages[0].role, 'user');
+  assert.match(messages[0].content, /user-supplied project data/);
+  assert.equal(messages[1].role, 'user');
+});
+
+test('Creator Store search forwards a continuation page token', async () => {
+  const oldKey = process.env.ROBLOX_API_KEY;
+  const oldFetch = global.fetch;
+  let capturedUrl = '';
+  let capturedOptions;
+  try {
+    process.env.ROBLOX_API_KEY = 'test-roblox-key';
+    global.fetch = async (url, options) => {
+      capturedUrl = String(url);
+      capturedOptions = options;
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return JSON.stringify({
+            nextPageToken: 'token-page-3',
+            creatorStoreAssets: [
+              {
+                asset: { id: 98765, name: 'Castle Pack' },
+                creator: { name: 'TestCreator', verified: true },
+                creatorStoreProduct: { purchasable: true },
+              },
+            ],
+          });
+        },
+      };
+    };
+
+    const result = await searchCreatorStore({
+      query: 'castle pack',
+      category: 'Model',
+      count: 7,
+      pageToken: 'token-page-2',
+    });
+
+    assert.equal(capturedUrl, 'https://apis.roblox.com/toolbox-service/v2/assets:search');
+    assert.equal(capturedOptions.method, 'POST');
+    assert.equal(capturedOptions.headers['x-api-key'], 'test-roblox-key');
+    const sent = JSON.parse(capturedOptions.body);
+    assert.equal(sent.searchCategoryType, 'Model');
+    assert.equal(sent.query, 'castle pack');
+    assert.equal(sent.maxPageSize, 7);
+    assert.equal(sent.pageToken, 'token-page-2');
+    assert.equal(Object.hasOwn(sent, 'pageNumber'), false);
+    assert.equal(result.assets[0].id, '98765');
+    assert.equal(result.nextPageToken, 'token-page-3');
+  } finally {
+    global.fetch = oldFetch;
+    if (oldKey === undefined) delete process.env.ROBLOX_API_KEY;
+    else process.env.ROBLOX_API_KEY = oldKey;
+  }
 });
