@@ -712,7 +712,7 @@ local function makeSystemPrompt(project)
     end
     table.sort(sceneEntries)
     local totalSceneObjects = #sceneEntries
-    while #sceneEntries > 200 do table.remove(sceneEntries) end
+    while #sceneEntries > 120 do table.remove(sceneEntries) end
     local sceneText = #sceneEntries > 0 and table.concat(sceneEntries, "\n- ") or "None generated yet."
     if totalSceneObjects > #sceneEntries then
         sceneText = sceneText .. "\nOnly " .. #sceneEntries .. " of " .. totalSceneObjects .. " objects are listed; use the visible IDs only."
