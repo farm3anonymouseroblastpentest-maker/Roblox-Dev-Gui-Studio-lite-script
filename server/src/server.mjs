@@ -163,20 +163,17 @@ async function searchCreatorStore(args) {
     };
   }
 
-  const data = await fetchJson('https://apis.roblox.com/toolbox-service/v2/assets:search', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': process.env.ROBLOX_API_KEY,
-    },
-    body: JSON.stringify({
-      searchCategoryType: category,
-      query,
-      ...(pageToken ? { pageToken } : { pageNumber }),
-      maxPageSize,
-      searchView: 'Core',
-      includeOnlyVerifiedCreators: false,
-    }),
+  const url = new URL('https://apis.roblox.com/toolbox-service/v2/assets:search');
+  url.searchParams.set('searchCategoryType', category);
+  url.searchParams.set('query', query);
+  url.searchParams.set(pageToken ? 'pageToken' : 'pageNumber', pageToken || String(pageNumber));
+  url.searchParams.set('maxPageSize', String(maxPageSize));
+  url.searchParams.set('searchView', 'Core');
+  url.searchParams.set('includeOnlyVerifiedCreators', 'false');
+
+  const data = await fetchJson(url, {
+    method: 'GET',
+    headers: { 'x-api-key': process.env.ROBLOX_API_KEY },
   });
 
   return normalizeCreatorStoreResponse(data, query, category, pageNumber);
