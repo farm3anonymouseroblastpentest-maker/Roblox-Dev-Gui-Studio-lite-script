@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: nova-dev-gui-studio
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NOVA_API_KEY
+        generateValue: true
+      - key: NOVA_DATA_DIR
+        value: ./data
+      - key: AI_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+      - key: AI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: AI_API_KEY
+        sync: false
