@@ -642,7 +642,7 @@ Rules:
 - Include a memory array of up to 5 concise, durable facts from this turn: agreed gameplay rules, design choices, naming decisions, important constraints, or build details that future prompts must preserve. Return an empty array when there is nothing worth remembering.
 - Do not repeat notes already present in Persistent project notes, and do not store temporary status messages.
 - Use only the listed classes and allow-listed properties.
-- Create operations need stable ids; reuse the same ids with action=update when improving existing objects.
+- Create operations need stable ids; use only ASCII letters, numbers, underscores, and hyphens, with a maximum of 100 characters. Reuse the same ids with action=update when improving existing objects.
 - Vector3 values must be arrays [x,y,z]. Color must be a hex string such as "#9B7CFF" or an RGB array [0,1,1].
 - Enum properties such as Material and Shape must be their exact enum item names as strings.
 - Use WedgePart and CornerWedgePart for sloped roofs, ramps, and non-boxy silhouettes. Use SpawnLocation for a safe player spawn.
