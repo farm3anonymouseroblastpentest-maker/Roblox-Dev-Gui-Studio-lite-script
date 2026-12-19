@@ -712,7 +712,8 @@ async function handler(req, res) {
     const body = req.method === 'POST' ? await readJsonBody(req, url.pathname === '/api/visual-review' ? 4 * 1024 * 1024 : MAX_BODY_BYTES) : {};
     if (req.method === 'POST' && url.pathname === '/api/visual-review') {
       return json(res, 200, await reviewVisualScene(body));
-    }\n    if (req.method === 'POST' && url.pathname === '/api/blender/sync') {
+    }
+    if (req.method === 'POST' && url.pathname === '/api/blender/sync') {
       const snapshot = await saveBlenderSnapshot(body);
       return json(res, 200, {
         ok: true,
