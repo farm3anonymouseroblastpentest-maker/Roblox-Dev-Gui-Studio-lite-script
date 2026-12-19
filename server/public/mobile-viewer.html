@@ -350,7 +350,7 @@
       const canvas=document.createElement('canvas');
       canvas.width=Math.max(320,viewport.clientWidth*2);
       canvas.height=Math.max(260,viewport.clientHeight*2);
-      canvas.style.width='100%'; canvas.style.height='100%';
+      canvas.className='fallback-canvas'; canvas.style.width='100%'; canvas.style.height='100%';
       viewport.insertBefore(canvas,viewerMessage);
       const ctx=canvas.getContext('2d');
       if (!ctx) return;
@@ -380,7 +380,7 @@
         setStatus('Loading scene snapshot…');
         const snapshot=await api('/api/blender/projects/'+encodeURIComponent(id));
         currentSnapshot=snapshot;
-        viewport.querySelectorAll('canvas').forEach(node=>node.remove());
+        viewport.querySelectorAll('canvas.fallback-canvas').forEach(node=>node.remove());
         viewerMessage.textContent='Drag to rotate • pinch to zoom';
         try {
           initScene();
