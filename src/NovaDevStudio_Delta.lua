@@ -490,6 +490,7 @@ local function syncProjectSnapshot(project)
         projectId = project.id,
         name = project.name or "Untitled project",
         description = project.description or "",
+        model = settings.model ~= "" and settings.model or "server-default",
         objects = objects,
     }
     local headers = { ["Content-Type"] = "application/json" }
