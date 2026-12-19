@@ -631,6 +631,27 @@ end
 
 local function makeSystemPrompt(project)
     local memoryText = table.concat(project.memory or {}, "\n- ")
+    local sceneEntries = {}
+    for id, item in pairs(project.buildObjects or {}) do
+        local properties = item.properties or {}
+        local fields = {}
+        for _, key in ipairs({"Name", "Size", "Position", "Orientation", "Color", "Material", "Shape", "Transparency"}) do
+            if properties[key] ~= nil then
+                local ok, encoded = pcall(function() return HttpService:JSONEncode(properties[key]) end)
+                if ok then table.insert(fields, key .. "=" .. encoded) end
+            end
+        end
+        table.insert(sceneEntries, tostring(id) .. " | " .. tostring(item.class or "Unknown")
+            .. " | parent=" .. tostring(item.parent or "Project")
+            .. " | " .. table.concat(fields, ", "))
+    end
+    table.sort(sceneEntries)
+    local totalSceneObjects = #sceneEntries
+    while #sceneEntries > 120 do table.remove(sceneEntries) end
+    local sceneText = #sceneEntries > 0 and table.concat(sceneEntries, "\n- ") or "None generated yet."
+    if totalSceneObjects > #sceneEntries then
+        sceneText = sceneText .. "\nOnly " .. #sceneEntries .. " of " .. totalSceneObjects .. " objects are listed; use the visible IDs only."
+    end
     return [[You are NOVA, an expert Roblox game-building agent for a mobile-friendly Studio Lite workflow.
 Work like a skilled human game designer and Roblox Luau developer: use intentional layouts, coherent art direction, readable scale, varied silhouettes, polish, and specific details. Avoid generic copy-paste-looking builds. When asked to improve something, inspect the prior project context and make targeted improvements rather than starting over.
 
@@ -656,6 +677,7 @@ Rules:
 Project name: ]] .. tostring(project.name or "Untitled")
         .. "\nProject description: " .. tostring(project.description or "")
         .. "\nPersistent project notes:\n- " .. (memoryText ~= "" and memoryText or "None yet.")
+        .. "\nCurrent generated scene registry (stable IDs for updating/removing existing objects):\n- " .. sceneText
 end
 
 local function extractAssistantContent(decoded)
