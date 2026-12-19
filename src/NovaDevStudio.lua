@@ -337,10 +337,18 @@ local function createProject(name, description)
 end
 
 local function rememberProjectNote(project, note)
+    if type(note) ~= "string" then return false end
+    note = string.gsub(note, "^%s*(.-)%s*$", "%1")
+    if #note < 5 or #note > 500 then return false end
     project.memory = project.memory or {}
+    for _, existing in ipairs(project.memory) do
+        if existing == note then return false end
+    end
     table.insert(project.memory, note)
+    while #project.memory > 100 do table.remove(project.memory, 1) end
     project.updatedAt = os.time()
     saveProjects()
+    return true
 end
 
 local function findAiObject(id, project)
@@ -503,10 +511,12 @@ local function makeSystemPrompt(project)
 Work like a skilled human game designer and Roblox Luau developer: use intentional layouts, coherent art direction, readable scale, varied silhouettes, polish, and specific details. Avoid generic copy-paste-looking builds. When asked to improve something, inspect the prior project context and make targeted improvements rather than starting over.
 
 Return ONLY one valid JSON object with this exact shape:
-{"reply":"A helpful natural-language explanation","operations":[{"action":"create|update|delete","id":"stable_unique_id","class":"Part|Model|Folder|PointLight|SpotLight|SurfaceLight|Attachment|Sound|Atmosphere|Sky","parent":"Project|an existing generated object id|Lighting","properties":{}}]}
+{"reply":"A helpful natural-language explanation","operations":[{"action":"create|update|delete","id":"stable_unique_id","class":"Part|Model|Folder|PointLight|SpotLight|SurfaceLight|Attachment|Sound|Atmosphere|Sky","parent":"Project|an existing generated object id|Lighting","properties":{}}],"memory":["Short durable project decision or constraint"]}
 
 Rules:
 - Never return Markdown fences or text outside the JSON object.
+- Include a memory array of up to 5 concise, durable facts from this turn: agreed gameplay rules, design choices, naming decisions, important constraints, or build details that future prompts must preserve. Return an empty array when there is nothing worth remembering.
+- Do not repeat notes already present in Persistent project notes, and do not store temporary status messages.
 - Use only the listed classes and allow-listed properties.
 - Create operations need stable ids; reuse the same ids with action=update when improving existing objects.
 - Vector3 values must be arrays [x,y,z]. Color must be a hex string such as "#9B7CFF" or an RGB array [0,1,1].
@@ -616,6 +626,15 @@ local function processUserMessage(text)
             local count, errors = applyOperations(project, result.operations or {})
             if count > 0 then
                 reply = reply .. "\n\nApplied " .. count .. " build change(s) to this project's model in the current workspace."
+            end
+            local memorySaved = 0
+            if type(result.memory) == "table" then
+                for _, note in ipairs(result.memory) do
+                    if rememberProjectNote(project, note) then memorySaved = memorySaved + 1 end
+                end
+            end
+            if memorySaved > 0 then
+                reply = reply .. "\n\nSaved " .. memorySaved .. " project memory note(s) for future chats."
             end
             if #errors > 0 then reply = reply .. "\n\nSome steps need attention:\n• " .. table.concat(errors, "\n• ") end
         end
