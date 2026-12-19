@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTools, handler } from '../src/server.mjs';
+import { buildTools, handler, normalizeAsset, normalizeCreatorStoreResponse } from '../src/server.mjs';
 
 function captureResponse() {
   return {
@@ -82,4 +82,53 @@ test('protected routes reject a wrong NOVA access key', async () => {
     if (oldKey === undefined) delete process.env.NOVA_API_KEY;
     else process.env.NOVA_API_KEY = oldKey;
   }
+});
+
+test('Creator Store parser accepts Roblox creatorStoreAssets arrays', () => {
+  const parsed = normalizeCreatorStoreResponse({
+    nextPageToken: 'next-token',
+    creatorStoreAssets: [
+      {
+        asset: { id: 123456, name: 'Fantasy Village', description: 'A detailed village.', assetTypeId: 10 },
+        creator: { name: 'BuilderOne', verified: true },
+        creatorStoreProduct: { purchasable: true, purchasePrice: { currencyCode: 'Robux', quantity: 0 } },
+      },
+      {
+        asset: { id: 789012, name: 'Forest Music' },
+        creator: { name: 'ComposerTwo', verified: false },
+        creatorStoreProduct: { purchasable: true },
+      },
+    ],
+  }, 'fantasy village', 'Model', 0);
+
+  assert.equal(parsed.available, true);
+  assert.equal(parsed.assets.length, 2);
+  assert.equal(parsed.assets[0].id, '123456');
+  assert.equal(parsed.assets[0].name, 'Fantasy Village');
+  assert.equal(parsed.assets[0].creator, 'BuilderOne');
+  assert.equal(parsed.assets[0].verifiedCreator, true);
+  assert.equal(parsed.assets[0].url, 'https://create.roblox.com/store/asset/123456');
+  assert.deepEqual(parsed.assets[0].price, { currencyCode: 'Robux', quantity: 0 });
+  assert.equal(parsed.nextPageToken, 'next-token');
+});
+
+test('Creator Store parser also accepts a wrapped collection and filters entries without IDs', () => {
+  const parsed = normalizeCreatorStoreResponse({
+    creatorStoreAssets: {
+      items: [
+        { asset: { id: 42, name: 'Test Sound' }, creator: { name: 'AudioMaker' } },
+        { asset: { name: 'Missing ID' } },
+      ],
+    },
+  }, 'test sound', 'Audio', 0);
+
+  assert.equal(parsed.assets.length, 1);
+  assert.equal(parsed.assets[0].id, '42');
+  assert.equal(parsed.assets[0].creator, 'AudioMaker');
+});
+
+test('single Creator Store asset normalization accepts a direct asset object', () => {
+  const asset = normalizeAsset({ id: 900, name: 'Direct Asset' });
+  assert.equal(asset.id, '900');
+  assert.equal(asset.name, 'Direct Asset');
 });
