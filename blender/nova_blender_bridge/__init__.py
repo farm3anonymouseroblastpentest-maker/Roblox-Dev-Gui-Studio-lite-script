@@ -20,20 +20,28 @@ from mathutils import Vector
 _PROJECT_ITEMS = [("", "No projects loaded", "Press Refresh Projects")]
 _COLLECTION_PREFIX = "NOVA :: "
 _MAX_TIMEOUT = 25
+_PREFS_ID = __package__ or "nova_blender_bridge"
 
-def _api_root(scene):
-    value = (scene.nova_server_url or "").strip().rstrip("/")
+def _preferences(context):
+    addon = context.preferences.addons.get(_PREFS_ID)
+    if addon is None:
+        raise RuntimeError("NOVA Blender Bridge preferences are unavailable. Enable the extension first.")
+    return addon.preferences
+
+def _api_root(preferences):
+    value = (preferences.server_url or "").strip().rstrip("/")
     value = re.sub(r"/v1/chat/completions/?$", "", value)
     value = re.sub(r"/api/chat/?$", "", value)
     return value
 
-def _request(scene, route, method="GET", payload=None):
-    root = _api_root(scene)
+def _request(context, route, method="GET", payload=None):
+    preferences = _preferences(context)
+    root = _api_root(preferences)
     if not root.startswith("https://") and not root.startswith("http://"):
         raise RuntimeError("Enter a complete NOVA backend URL beginning with https://.")
     url = root + route
     headers = {"Accept": "application/json"}
-    key = (scene.nova_access_key or "").strip()
+    key = (preferences.access_key or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
     data = None
@@ -420,6 +428,26 @@ def _build_snapshot(snapshot):
         obj.select_set(True)
     return len(object_by_id), collection_name
 
+class NOVA_AddonPreferences(bpy.types.AddonPreferences):
+    bl_idname = _PREFS_ID
+
+    server_url: bpy.props.StringProperty(
+        name="NOVA Backend URL",
+        description="Base URL of your deployed NOVA backend, without a route suffix",
+        default="https://your-service.onrender.com",
+    )
+    access_key: bpy.props.StringProperty(
+        name="NOVA Access Key",
+        description="The NOVA_API_KEY configured on your backend",
+        subtype="PASSWORD",
+    )
+
+    def draw(self, context):
+        layout = self.layout
+        layout.prop(self, "server_url")
+        layout.prop(self, "access_key")
+
+
 class NOVA_OT_test_connection(bpy.types.Operator):
     bl_idname = "nova.test_connection"
     bl_label = "Test NOVA Connection"
@@ -429,7 +457,7 @@ class NOVA_OT_test_connection(bpy.types.Operator):
     def execute(self, context):
         scene = context.scene
         try:
-            result = _request(scene, "/health")
+            result = _request(context, "/health")
             self.report({"INFO"}, "NOVA backend online (v%s)" % result.get("version", "?"))
             return {"FINISHED"}
         except Exception as error:
@@ -444,7 +472,7 @@ class NOVA_OT_refresh_projects(bpy.types.Operator):
     def execute(self, context):
         global _PROJECT_ITEMS
         try:
-            result = _request(context.scene, "/api/blender/projects")
+            result = _request(context, "/api/blender/projects")
             projects = result.get("projects") or []
             _PROJECT_ITEMS = [
                 (str(item["projectId"]), str(item.get("name") or "Untitled")[:60],
@@ -472,7 +500,7 @@ class NOVA_OT_sync_project(bpy.types.Operator):
             self.report({"ERROR"}, "Refresh projects and choose a project first.")
             return {"CANCELLED"}
         try:
-            snapshot = _request(scene, "/api/blender/projects/" + project_id)
+            snapshot = _request(context, "/api/blender/projects/" + project_id)
             count, collection_name = _build_snapshot(snapshot)
             self.report({"INFO"}, "Synced %d object(s) into %s" % (count, collection_name))
             return {"FINISHED"}
@@ -540,8 +568,9 @@ class NOVA_PT_bridge_panel(bpy.types.Panel):
         scene = context.scene
         box = layout.box()
         box.label(text="Backend Connection", icon="LINKED")
-        box.prop(scene, "nova_server_url", text="Server URL")
-        box.prop(scene, "nova_access_key", text="Access Key")
+        preferences = _preferences(context)
+        box.prop(preferences, "server_url", text="Server URL")
+        box.prop(preferences, "access_key", text="Access Key")
         row = box.row(align=True)
         row.operator("nova.test_connection", icon="CHECKMARK")
         row.operator("nova.refresh_projects", icon="FILE_REFRESH")
@@ -555,6 +584,7 @@ class NOVA_PT_bridge_panel(bpy.types.Panel):
         layout.label(text="GLB can be imported using Roblox Studio's 3D Importer.", icon="INFO")
 
 _CLASSES = (
+    NOVA_AddonPreferences,
     NOVA_OT_test_connection,
     NOVA_OT_refresh_projects,
     NOVA_OT_sync_project,
@@ -565,16 +595,6 @@ _CLASSES = (
 def register():
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
-    bpy.types.Scene.nova_server_url = bpy.props.StringProperty(
-        name="NOVA Backend URL",
-        description="Base URL of your deployed NOVA backend, without a route suffix",
-        default="https://your-service.onrender.com",
-    )
-    bpy.types.Scene.nova_access_key = bpy.props.StringProperty(
-        name="NOVA Access Key",
-        description="The NOVA_API_KEY configured on your backend",
-        subtype="PASSWORD",
-    )
     bpy.types.Scene.nova_project_id = bpy.props.EnumProperty(
         name="NOVA Project",
         description="A project synchronized from NOVA",
@@ -582,7 +602,7 @@ def register():
     )
 
 def unregister():
-    for prop in ("nova_server_url", "nova_access_key", "nova_project_id"):
+    for prop in ("nova_project_id",):
         if hasattr(bpy.types.Scene, prop):
             delattr(bpy.types.Scene, prop)
     for cls in reversed(_CLASSES):
