@@ -429,6 +429,7 @@ local function getProjectBuildRoots(project)
         if child:IsA("Model") and (
             child:GetAttribute(OBJECT_ID_ATTRIBUTE) == projectAttribute
             or child.Name == project.id
+            or child:GetAttribute("NovaProjectName") == tostring(project.name or "")
         ) then
             child:SetAttribute(OBJECT_ID_ATTRIBUTE, projectAttribute)
             table.insert(roots, child)
@@ -841,6 +842,15 @@ local function extractAssistantContent(decoded)
     if type(decoded.choices) == "table" and decoded.choices[1] then
         local message = decoded.choices[1].message
         if message and type(message.content) == "string" then return message.content end
+        if message and type(message.content) == "table" then
+            local pieces = {}
+            for _, part in ipairs(message.content) do
+                if type(part) == "table" and type(part.text) == "string" then
+                    table.insert(pieces, part.text)
+                end
+            end
+            if #pieces > 0 then return table.concat(pieces, "\\n") end
+        end
     end
     return nil
 end
@@ -894,7 +904,21 @@ local function sendToAgent(project)
     content = string.gsub(content, "^%s*" .. fence .. "%s*", "")
     content = string.gsub(content, "%s*" .. fence .. "%s*$", "")
     local contentOk, result = pcall(function() return HttpService:JSONDecode(content) end)
-    if not contentOk or type(result) ~= "table" then return { reply = content, operations = {} } end
+    if (not contentOk or type(result) ~= "table") then
+        -- Some compatible providers wrap the required JSON in a short preamble.
+        local firstObject = string.find(content, "{", 1, true)
+        local lastObject = string.match(content, ".*()}") 
+        if firstObject and lastObject and lastObject >= firstObject then
+            local candidate = string.sub(content, firstObject, lastObject)
+            contentOk, result = pcall(function() return HttpService:JSONDecode(candidate) end)
+        end
+    end
+    if not contentOk or type(result) ~= "table" then
+        return nil, "The AI replied, but its build instructions were not valid JSON. No objects were created. Response preview: " .. string.sub(content, 1, 450)
+    end
+    if type(result.operations) ~= "table" then
+        return nil, "The AI response was missing the operations array. No objects were created. Response preview: " .. string.sub(content, 1, 450)
+    end
     return result
 end
 
@@ -928,8 +952,12 @@ local function processUserMessage(text)
             reply = "I couldn't reach the AI agent.\n\n" .. tostring(err)
         else
             reply = tostring(result.reply or "Plan received.")
-            local count, errors = applyOperations(project, result.operations or {})
-            updateBuildObjectSnapshot(project, result.operations or {})
+            local operationCount = #result.operations
+            local count, errors = applyOperations(project, result.operations)
+            updateBuildObjectSnapshot(project, result.operations)
+            if operationCount == 0 then
+                reply = reply .. "\\n\\nBUILD DIAGNOSTIC: The AI returned zero build operations, so NOVA had nothing to create. This is an AI response issue, not a Roblox placement failure."
+            end
             if count > 0 then
                 reply = reply .. "\n\nApplied " .. count .. " build change(s) to this project's model in the current workspace."
             end
