@@ -392,9 +392,22 @@ def _build_snapshot(snapshot):
         parent_id = item.get("parent")
         parent = object_by_id.get(parent_id)
         if child and parent and child != parent:
-            world_matrix = child.matrix_world.copy()
-            child.parent = parent
-            child.matrix_world = world_matrix
+            class_name = item.get("class")
+            props = item.get("properties") or {}
+            if class_name == "Attachment":
+                # Roblox Attachment.Position is local to its parent BasePart.
+                child.parent = parent
+                child.location = _roblox_to_blender(props.get("Position"))
+                child.rotation_euler = _roblox_rotation(props)
+            elif class_name in {"PointLight", "SpotLight", "SurfaceLight"}:
+                # Roblox lights are positioned by the BasePart they are parented to.
+                child.parent = parent
+                child.location = (0.0, 0.0, 0.0)
+            else:
+                # BasePart.Position is world-space, so preserve it through parenting.
+                world_matrix = child.matrix_world.copy()
+                child.parent = parent
+                child.matrix_world = world_matrix
 
     # Store project metadata on the collection for later round-tripping/export.
     collection["nova_project_id"] = str(snapshot.get("projectId", ""))
