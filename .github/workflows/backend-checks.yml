@@ -27,6 +27,17 @@ jobs:
       - name: Check backend syntax
         run: node --check src/server.mjs
         working-directory: server
+      - name: Check mobile viewer JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          page = Path("server/public/mobile-viewer.html").read_text()
+          scripts = re.findall(r'<script type="module">(.*?)</script>', page, re.S)
+          assert len(scripts) == 1, f"Expected one mobile viewer module, found {len(scripts)}"
+          Path("/tmp/nova-mobile-viewer.mjs").write_text(scripts[0])
+          PY
+          node --check /tmp/nova-mobile-viewer.mjs
       - name: Run backend tests
         run: npm test
         working-directory: server
