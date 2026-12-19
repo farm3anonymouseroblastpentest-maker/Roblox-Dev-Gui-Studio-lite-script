@@ -2,7 +2,7 @@
 
 NOVA is a mobile-friendly Roblox game-building assistant prototype with a translucent violet/cyan interface, per-project memory, and a separate AI agent backend.
 
-## Current version: 0.2.0
+## Current version: 0.3.0
 
 ### Roblox client
 
@@ -14,7 +14,7 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 - Type "Remember: ..." in a project's chat to save a manual project note.
 - Touch-friendly, draggable, minimizable glass-style window.
 - Backend settings include a Test Backend button.
-- Safe structured build operations create, update, and delete only allow-listed generated Instances, including WedgeParts, CornerWedgeParts, SpawnLocations, Decals, Textures, and SpecialMeshes for more varied builds.
+- Safe structured build operations create, update, and delete only allow-listed generated Instances, including WedgeParts, CornerWedgeParts, SpawnLocations, Decals, Textures, SpecialMeshes, BloomEffect, ColorCorrectionEffect, SunRaysEffect, BlurEffect, and DepthOfFieldEffect for richer builds.
 - Stable object IDs are scoped by project so two projects cannot accidentally update each other's generated objects.
 - Projects and chats persist locally when the executor supports the required file APIs. Otherwise they last only for the current session.
 
@@ -34,7 +34,7 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 2. Set the backend's AI provider key and model in the hosting provider's environment settings.
 3. Add a long random `NOVA_API_KEY` server environment value.
 4. In Roblox Studio Lite, run [src/NovaDevStudio.lua](src/NovaDevStudio.lua).
-5. Open the gear icon and enter the full backend URL, ending in `/v1/chat/completions).
+5. Open the gear icon and enter the full backend URL, ending in `/v1/chat/completions`.
 6. Paste the same NOVA server key into the GUI, save settings, and press Test Backend.
 7. Create a project and start building.
 
