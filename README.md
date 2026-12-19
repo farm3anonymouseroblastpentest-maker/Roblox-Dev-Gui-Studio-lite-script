@@ -1,8 +1,8 @@
 # Roblox Dev GUI Studio Lite (NOVA)
 
-NOVA is a mobile-friendly Roblox game-building assistant prototype with a translucent violet/cyan interface, per-project memory, and a separate AI agent backend.
+NOVA is a mobile-friendly Roblox game-building assistant prototype with a translucent violet/cyan interface, per-project memory, a separate AI agent backend, and an optional desktop Blender companion.
 
-## Current version: 0.3.0
+## Current version: 0.4.0
 
 ### Roblox client
 
@@ -13,10 +13,20 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 - The AI can automatically save up to five durable decisions after a response; these project notes are sent with later prompts.
 - Type "Remember: ..." in a project's chat to save a manual project note.
 - Touch-friendly, draggable, minimizable glass-style window.
-- Backend settings include a Test Backend button.
-- Safe structured build operations create, update, and delete only allow-listed generated Instances, including WedgeParts, CornerWedgeParts, SpawnLocations, Decals, Textures, SpecialMeshes, BloomEffect, ColorCorrectionEffect, SunRaysEffect, BlurEffect, and DepthOfFieldEffect for richer builds.
+- Backend settings include a Test Backend button and an optional **Blender Sync** toggle.
+- Safe structured build operations create, update, and delete only allow-listed generated Instances, including WedgeParts, CornerWedgeParts, SpawnLocations, Decals, Textures, SpecialMeshes, and lighting effects.
 - Stable object IDs are scoped by project so two projects cannot accidentally update each other's generated objects.
+- When Blender Sync is enabled, generated scene objects are sent to the NOVA backend as a project snapshot after AI build turns.
 - Projects and chats persist locally when the executor supports the required file APIs. Otherwise they last only for the current session.
+
+### Blender companion
+
+- Desktop Blender extension in `blender/nova_blender_bridge`.
+- Lists NOVA projects synchronized through the backend.
+- Rebuilds editable Blender objects from a saved project snapshot.
+- Exports the selected project collection as GLB for Roblox Studio's 3D Importer.
+- Uses the same NOVA backend URL and access key as the Roblox GUI.
+- See [Blender setup guide](blender/README.md).
 
 ### Agent backend
 
@@ -25,7 +35,7 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 - OpenAI-compatible chat-completions endpoint.
 - Optional Brave LLM Context research tool for extracted web content and source URLs.
 - Optional official Roblox Creator Store search tool for models, audio, decals, plugins, mesh parts, videos, and font families.
-- Tool calls are bounded and search results are returned with source information.
+- Authenticated Blender snapshot storage and project list/fetch APIs.
 - Basic request-size, rate-limit, and client-key checks.
 
 ## Quick setup
@@ -36,13 +46,14 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 4. In Roblox Studio Lite, run [src/NovaDevStudio.lua](src/NovaDevStudio.lua).
 5. Open the gear icon and enter the full backend URL, ending in `/v1/chat/completions`.
 6. Paste the same NOVA server key into the GUI, save settings, and press Test Backend.
-7. Create a project and start building.
+7. To use Blender, install the desktop companion from [blender/README.md](blender/README.md), enable **Blender Sync** in the Roblox GUI, then refresh/sync the project inside Blender.
+8. Create a project and start building.
 
 The repository contains no real API keys. Never commit provider keys, Roblox keys, or the backend access key.
 
 ## Recommended free-tier AI starting point
 
-The backend is preconfigured to use Google's OpenAI-compatible Gemini endpoint and `gemini-3.5-flash-lite` when no provider override is set. Google currently lists free input/output token access for this model on eligible Free Tier projects. Availability and quotas are project-specific and not unlimited. Free-tier prompts may be used by Google to improve its products, so do not submit private credentials or sensitive code. See [the backend setup guide](docs/AGENT-BACKEND.md).
+The backend is preconfigured to use Google's OpenAI-compatible Gemini endpoint and `gemini-3.5-flash-lite` when no provider override is set. Google lists free input/output token access for eligible Free Tier projects, but quotas are project-specific and not unlimited. Free-tier prompts may be used by Google to improve its products, so do not submit private credentials or sensitive code. See [the backend setup guide](docs/AGENT-BACKEND.md).
 
 ## Research integrations
 
@@ -55,6 +66,21 @@ Set `BRAVE_SEARCH_API_KEY` on the backend to enable the web research agent tool.
 Set `ROBLOX_API_KEY` with the Roblox Open Cloud `creator-store-product:read` scope to enable Creator Store search. The backend uses Roblox's Toolbox Service search endpoint and returns asset names, IDs, creators, purchase details when available, and Creator Store links.
 
 Search results are recommendations, not automatic insertions. The developer must review each asset's creator, permissions, content, and purchase details. The current client does not automatically insert these external assets.
+
+## Blender data flow and limits
+
+1. Enable Blender Sync in the NOVA GUI settings.
+2. After an AI build turn, the Roblox client sends the generated scene snapshot to the authenticated backend.
+3. In desktop Blender, connect the extension to the same backend and refresh projects.
+4. Sync a project to rebuild editable objects in a dedicated Blender collection.
+5. Edit the geometry/materials as needed and export GLB.
+6. Manually import the GLB into Roblox Studio's [3D Importer](https://create.roblox.com/docs/studio/importer).
+
+This is currently a one-way bridge from NOVA scene data into Blender. Blender edits are not yet translated back into Roblox build operations. Roblox-specific decals, sounds, some lighting effects, scripts, terrain voxels, and Marketplace downloads are not fully recreated as Blender-native assets.
+
+Blender is desktop software and does not run inside the Roblox mobile Studio Lite interface. If you only have a phone, the NOVA Roblox GUI can continue working without Blender, but the Blender companion needs a desktop Blender installation.
+
+Snapshots are written to the backend filesystem under `NOVA_DATA_DIR/blender-projects`. On a hosting provider without persistent disk, files may disappear on service restart/redeploy. Do not assume that project snapshots are permanent until a persistent disk or database is configured.
 
 ## AI limits and free usage
 
@@ -76,4 +102,4 @@ The backend uses Node.js 20 or newer and has no third-party npm dependencies.
     npm test
     npm start
 
-See [docs/AI-PROTOCOL.md](docs/AI-PROTOCOL.md) for the structured build protocol and [docs/AGENT-BACKEND.md](docs/AGENT-BACKEND.md) for environment variables and deployment.
+See [docs/AI-PROTOCOL.md](docs/AI-PROTOCOL.md) for the structured build protocol and [docs/AGENT-BACKEND.md](docs/AGENT-BACKEND.md) for backend configuration.
