@@ -360,11 +360,13 @@ async function searchWeb(args) {
 }
 
 function resolveModel(requestedModel) {
+  // The NOVA Settings model field is an explicit per-client override.
+  // Fall back to the Render AI_MODEL setting, then the server default.
+  const requested = String(requestedModel || '').trim();
+  if (requested && requested !== 'server-default') return requested;
   const configured = String(process.env.AI_MODEL || '').trim();
   if (configured) return configured;
-  const requested = String(requestedModel || '').trim();
-  if (!requested || requested === 'server-default') return DEFAULT_AI_MODEL;
-  return requested;
+  return DEFAULT_AI_MODEL;
 }
 
 function buildTools() {
