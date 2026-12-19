@@ -594,7 +594,7 @@ async function handler(req, res) {
     if (req.method === 'GET' && url.pathname === '/api/blender/projects') {
       return json(res, 200, { projects: await listBlenderProjects() });
     }
-    const blenderProjectMatch = url.pathname.match(/^\\/api\\/blender\\/projects\\/([A-Za-z0-9_-]{1,80})$/);
+    const blenderProjectMatch = url.pathname.match(/^\/api\/blender\/projects\/([A-Za-z0-9_-]{1,80})$/);
     if (req.method === 'GET' && blenderProjectMatch) {
       const project = await getBlenderProject(blenderProjectMatch[1]);
       if (!project) return json(res, 404, { error: { message: 'Blender project snapshot not found.' } });
