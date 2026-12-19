@@ -383,6 +383,8 @@ local allowedClasses = {
     Part = true, WedgePart = true, CornerWedgePart = true, SpawnLocation = true,
     Model = true, Folder = true, Decal = true, Texture = true, SpecialMesh = true,
     PointLight = true, SpotLight = true, SurfaceLight = true,
+    BloomEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true,
+    BlurEffect = true, DepthOfFieldEffect = true,
     Attachment = true, Sound = true, Atmosphere = true, Sky = true,
 }
 
@@ -407,6 +409,11 @@ local allowedProperties = {
     PointLight = {Name=true, Brightness=true, Range=true, Color=true, Enabled=true, Shadows=true},
     SpotLight = {Name=true, Brightness=true, Range=true, Angle=true, Color=true, Enabled=true, Shadows=true},
     SurfaceLight = {Name=true, Brightness=true, Range=true, Angle=true, Color=true, Enabled=true, Shadows=true},
+    BloomEffect = {Name=true, Intensity=true, Size=true, Threshold=true, Enabled=true},
+    ColorCorrectionEffect = {Name=true, Brightness=true, Contrast=true, Saturation=true, TintColor=true, Enabled=true},
+    SunRaysEffect = {Name=true, Intensity=true, Spread=true, Enabled=true},
+    BlurEffect = {Name=true, Size=true, Enabled=true},
+    DepthOfFieldEffect = {Name=true, FarIntensity=true, FocusDistance=true, InFocusRadius=true, NearIntensity=true, Enabled=true},
     Attachment = {Name=true, Position=true, Orientation=true},
     Sound = {Name=true, SoundId=true, Volume=true, PlaybackSpeed=true, Looped=true},
     Atmosphere = {Name=true, Density=true, Offset=true, Color=true, Decay=true, Glare=true, Haze=true},
@@ -447,10 +454,15 @@ local function assignProperty(object, className, property, value)
         return false, "Property is not allowed: " .. tostring(property)
     end
     local converted = value
-    if property == "Size" or property == "Position" or property == "Orientation" or property == "Scale" or property == "Offset" or property == "VertexColor" then
+    local partClass = className == "Part" or className == "WedgePart"
+        or className == "CornerWedgePart" or className == "SpawnLocation"
+    local vectorProperty = (partClass and (property == "Size" or property == "Position" or property == "Orientation"))
+        or (className == "Attachment" and (property == "Position" or property == "Orientation"))
+        or (className == "SpecialMesh" and (property == "Scale" or property == "Offset" or property == "VertexColor"))
+    if vectorProperty then
         converted = toVector3(value)
         if not converted then return false, "Expected a 3-number array for " .. property end
-    elseif property == "Color" or property == "Color3" or property == "Decay" then
+    elseif property == "Color" or property == "Color3" or property == "Decay" or property == "TintColor" then
         converted = toColor3(value)
         if not converted then return false, "Expected a hex color or RGB array" end
     elseif property == "Material" then
@@ -531,7 +543,7 @@ local function makeSystemPrompt(project)
 Work like a skilled human game designer and Roblox Luau developer: use intentional layouts, coherent art direction, readable scale, varied silhouettes, polish, and specific details. Avoid generic copy-paste-looking builds. When asked to improve something, inspect the prior project context and make targeted improvements rather than starting over.
 
 Return ONLY one valid JSON object with this exact shape:
-{"reply":"A helpful natural-language explanation","operations":[{"action":"create|update|delete","id":"stable_unique_id","class":"Part|WedgePart|CornerWedgePart|SpawnLocation|Model|Folder|Decal|Texture|SpecialMesh|PointLight|SpotLight|SurfaceLight|Attachment|Sound|Atmosphere|Sky","parent":"Project|an existing generated object id|Lighting","properties":{}}],"memory":["Short durable project decision or constraint"]}
+{"reply":"A helpful natural-language explanation","operations":[{"action":"create|update|delete","id":"stable_unique_id","class":"Part|WedgePart|CornerWedgePart|SpawnLocation|Model|Folder|Decal|Texture|SpecialMesh|PointLight|SpotLight|SurfaceLight|BloomEffect|ColorCorrectionEffect|SunRaysEffect|BlurEffect|DepthOfFieldEffect|Attachment|Sound|Atmosphere|Sky","parent":"Project|an existing generated object id|Lighting","properties":{}}],"memory":["Short durable project decision or constraint"]}
 
 Rules:
 - Never return Markdown fences or text outside the JSON object.
@@ -542,6 +554,7 @@ Rules:
 - Vector3 values must be arrays [x,y,z]. Color must be a hex string such as "#9B7CFF" or an RGB array [0,1,1].
 - Enum properties such as Material and Shape must be their exact enum item names as strings.
 - Use WedgePart and CornerWedgePart for sloped roofs, ramps, and non-boxy silhouettes. Use SpawnLocation for a safe player spawn.
+- Use BloomEffect, ColorCorrectionEffect, SunRaysEffect, BlurEffect, and DepthOfFieldEffect under Lighting for atmosphere and post-processing.
 - Use Decal or Texture as children of a generated Part for approved rbxassetid:// image textures. Use SpecialMesh as a child of a generated Part for mesh modifiers. Use MeshType, MeshId, TextureId, Scale, Offset, and VertexColor only with valid values.
 - For Parts, set Size, Position, Anchored, CanCollide, Material, Color, and Transparency when useful.
 - Parent="Project" creates under this project's generated model. A parent can also be the id of a generated Model, Folder, or Part.
