@@ -1,0 +1,444 @@
+import http from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0';
+const NODE_ENV = process.env.NODE_ENV || 'development';
+const MAX_BODY_BYTES = 512 * 1024;
+const MAX_TOOL_ROUNDS = 3;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 30;
+const rateBuckets = new Map();
+
+const ASSET_TYPES = new Set(['Model', 'Audio', 'Decal', 'Plugin', 'MeshPart', 'Video', 'FontFamily']);
+const DEFAULT_AI_BASE_URL = 'https://api.openai.com/v1/chat/completions';
+
+function json(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+function getClientIp(req) {
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip) || { start: now, count: 0 };
+  if (now - bucket.start >= RATE_LIMIT_WINDOW_MS) {
+    bucket.start = now;
+    bucket.count = 0;
+  }
+  bucket.count += 1;
+  rateBuckets.set(ip, bucket);
+  if (rateBuckets.size > 5000) {
+    for (const [key, value] of rateBuckets) {
+      if (now - value.start > RATE_LIMIT_WINDOW_MS * 2) rateBuckets.delete(key);
+    }
+  }
+  return bucket.count <= RATE_LIMIT_MAX;
+}
+
+function safeCompare(left, right) {
+  if (typeof left !== 'string' || typeof right !== 'string') return false;
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  if (a.length !== b.length || a.length === 0) return false;
+  return timingSafeEqual(a, b);
+}
+
+function isAuthorized(req) {
+  const expected = process.env.NOVA_API_KEY || '';
+  if (!expected) return NODE_ENV !== 'production';
+  const header = req.headers.authorization || '';
+  const supplied = header.startsWith('Bearer ') ? header.slice(7) : '';
+  return safeCompare(supplied, expected);
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > MAX_BODY_BYTES) {
+      const error = new Error('Request body is too large.');
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const error = new Error('Request body must be valid JSON.');
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+async function fetchJson(url, options = {}, timeoutMs = 20_000) {
+  const response = await fetch(url, {
+    ...options,
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'NOVA-Dev-Studio/0.2',
+      ...(options.headers || {}),
+    },
+  });
+  const raw = await response.text();
+  let data;
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    data = { raw: raw.slice(0, 2000) };
+  }
+  if (!response.ok) {
+    const error = new Error('Upstream request failed with HTTP ' + response.status + '.');
+    error.statusCode = response.status === 429 ? 429 : 502;
+    error.details = data;
+    throw error;
+  }
+  return data;
+}
+
+function normalizeAsset(entry) {
+  const asset = entry && (entry.asset || entry.model || entry.audio || entry.decal || entry.plugin || entry.meshPart || entry);
+  const creator = (entry && entry.creator) || (asset && asset.creator) || {};
+  const product = (entry && entry.creatorStoreProduct) || (asset && asset.creatorStoreProduct) || {};
+  const id = asset && asset.id != null ? String(asset.id) : '';
+  return {
+    id,
+    name: String((asset && asset.name) || 'Untitled asset').slice(0, 180),
+    description: String((asset && asset.description) || '').slice(0, 700),
+    creator: String(creator.name || creator.displayName || creator.username || 'Unknown creator').slice(0, 100),
+    assetType: String((asset && (asset.assetType || asset.assetTypeId)) || ''),
+    verifiedCreator: Boolean(creator.isVerified || creator.verified),
+    price: product.purchasePrice || null,
+    purchasable: typeof product.purchasable === 'boolean' ? product.purchasable : null,
+    url: id ? 'https://create.roblox.com/store/asset/' + encodeURIComponent(id) : '',
+    categoryPath: String((asset && asset.categoryPath) || ''),
+  };
+}
+
+async function searchCreatorStore(args) {
+  const query = String(args.query || '').trim().slice(0, 160);
+  const category = ASSET_TYPES.has(args.category) ? args.category : 'Model';
+  const pageNumber = Math.max(0, Math.min(100, Number(args.pageNumber || 0)));
+  const maxPageSize = Math.max(1, Math.min(30, Number(args.maxPageSize || 10)));
+  if (!query) return { available: false, error: 'A non-empty Creator Store search query is required.' };
+  if (!process.env.ROBLOX_API_KEY) {
+    return {
+      available: false,
+      error: 'Creator Store search is not configured. Add a Roblox Open Cloud API key with creator-store-product:read scope as ROBLOX_API_KEY on the backend.',
+    };
+  }
+
+  const data = await fetchJson('https://apis.roblox.com/toolbox-service/v2/assets:search', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': process.env.ROBLOX_API_KEY,
+    },
+    body: JSON.stringify({
+      searchCategoryType: category,
+      query,
+      pageNumber,
+      maxPageSize,
+      searchView: 'Core',
+      includeOnlyVerifiedCreators: false,
+    }),
+  });
+
+  const container = data.creatorStoreAssets || data;
+  const rawItems = Array.isArray(container.items) ? container.items
+    : Array.isArray(data.items) ? data.items
+    : Array.isArray(data.assets) ? data.assets
+    : [];
+  const assets = rawItems.map(normalizeAsset).filter((asset) => asset.id);
+  return {
+    available: true,
+    source: 'Roblox Creator Store',
+    query,
+    category,
+    pageNumber,
+    nextPageToken: container.nextPageToken || data.nextPageToken || null,
+    assets,
+  };
+}
+
+async function searchWeb(args) {
+  const query = String(args.query || '').trim().slice(0, 500);
+  const count = Math.max(1, Math.min(8, Number(args.count || 5)));
+  if (!query) return { available: false, error: 'A non-empty web search query is required.' };
+  if (!process.env.BRAVE_SEARCH_API_KEY) {
+    return {
+      available: false,
+      error: 'Web research is not configured. Add a Brave Search API key as BRAVE_SEARCH_API_KEY on the backend.',
+    };
+  }
+
+  const url = new URL('https://api.search.brave.com/res/v1/web/search');
+  url.searchParams.set('q', query);
+  url.searchParams.set('count', String(count));
+  url.searchParams.set('country', 'ALL');
+  url.searchParams.set('search_lang', 'en');
+  url.searchParams.set('text_decorations', 'false');
+  const data = await fetchJson(url, {
+    headers: { 'X-Subscription-Token': process.env.BRAVE_SEARCH_API_KEY },
+  });
+  const results = ((data.web && data.web.results) || []).slice(0, count).map((item) => ({
+    title: String(item.title || '').slice(0, 220),
+    url: String(item.url || ''),
+    snippet: String(item.description || '').slice(0, 900),
+    extraSnippets: Array.isArray(item.extra_snippets) ? item.extra_snippets.slice(0, 3).map((value) => String(value).slice(0, 500)) : [],
+  })).filter((item) => item.url.startsWith('https://') || item.url.startsWith('http://'));
+
+  return { available: true, source: 'Brave Search', query, results };
+}
+
+function buildTools() {
+  const tools = [];
+  if (process.env.BRAVE_SEARCH_API_KEY) {
+    tools.push({
+      type: 'function',
+      function: {
+        name: 'web_search',
+        description: 'Search the public web for current Roblox development documentation, techniques, compatibility information, or research. Cite returned source URLs in the final reply.',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'A precise web search query.' },
+            count: { type: 'integer', minimum: 1, maximum: 8 },
+          },
+          required: ['query'],
+          additionalProperties: false,
+        },
+      },
+    });
+  }
+  if (process.env.ROBLOX_API_KEY) {
+    tools.push({
+      type: 'function',
+      function: {
+        name: 'creator_store_search',
+        description: 'Search Roblox Creator Store assets. Use when the project needs models, audio, decals, plugins, mesh parts, videos, or font families. Show the user result names, creators, asset IDs, prices when available, and Creator Store URLs. Never claim an asset was inserted unless the build client actually inserted it.',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Search terms for the Creator Store.' },
+            category: { type: 'string', enum: ['Model', 'Audio', 'Decal', 'Plugin', 'MeshPart', 'Video', 'FontFamily'] },
+            count: { type: 'integer', minimum: 1, maximum: 30 },
+            pageNumber: { type: 'integer', minimum: 0, maximum: 100 },
+          },
+          required: ['query', 'category'],
+          additionalProperties: false,
+        },
+      },
+    });
+  }
+  return tools;
+}
+
+function buildSystemMessage() {
+  return [
+    'You are NOVA, an expert Roblox game-building agent that collaborates with the developer over many iterations.',
+    'Work like a thoughtful human game designer: choose a clear art direction, consistent proportions, purposeful color, lighting, readable gameplay spaces, and specific details. Avoid repetitive primitive spam and generic AI-looking layouts.',
+    'When a user asks to research, compare, or find Roblox assets, use the available search tools rather than inventing results. Cite web result URLs and Creator Store asset URLs in your reply. Distinguish search results from verified facts and never claim to have inserted an asset unless a build tool actually did that.',
+    'Use web_search for research and creator_store_search for Roblox Creator Store assets when those tools are available. If a tool is unavailable, explain that the service is not configured rather than pretending to search.',
+    'The client expects one JSON object as the final assistant message, with this structure: {"reply":"...","operations":[...]}. Do not use Markdown fences around the JSON. Operations are validated again by the Roblox client. Never put executable Lua in operations. Provide gameplay Luau as reviewed source text in reply only.',
+    'Preserve the project description and conversation context. If asked to improve an earlier build, use stable IDs and update the existing objects rather than creating a second unrelated version.',
+  ].join('\\n');
+}
+
+function validateMessages(input) {
+  if (!Array.isArray(input) || input.length === 0 || input.length > 40) {
+    const error = new Error('messages must be an array containing 1 to 40 messages.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const allowedRoles = new Set(['system', 'user', 'assistant']);
+  return input.map((message) => {
+    if (!message || !allowedRoles.has(message.role) || typeof message.content !== 'string') {
+      const error = new Error('Each message must have a supported role and string content.');
+      error.statusCode = 400;
+      throw error;
+    }
+    return { role: message.role, content: message.content.slice(0, 24_000) };
+  });
+}
+
+async function runTool(name, args) {
+  if (name === 'web_search') return searchWeb(args);
+  if (name === 'creator_store_search') return searchCreatorStore(args);
+  return { available: false, error: 'Unknown tool.' };
+}
+
+async function createCompletion(body) {
+  if (!process.env.AI_API_KEY) {
+    const error = new Error('AI provider is not configured. Set AI_API_KEY on the backend.');
+    error.statusCode = 503;
+    throw error;
+  }
+  const aiUrl = process.env.AI_BASE_URL || DEFAULT_AI_BASE_URL;
+  let parsedUrl;
+  try { parsedUrl = new URL(aiUrl); } catch {
+    const error = new Error('AI_BASE_URL must be a valid URL.');
+    error.statusCode = 500;
+    throw error;
+  }
+  if (!['https:', 'http:'].includes(parsedUrl.protocol)) {
+    const error = new Error('AI_BASE_URL must use HTTP or HTTPS.');
+    error.statusCode = 500;
+    throw error;
+  }
+
+  const messages = [{ role: 'system', content: buildSystemMessage() }, ...validateMessages(body.messages)];
+  const tools = buildTools();
+  const model = process.env.AI_MODEL || String(body.model || 'default');
+  const requestPayload = {
+    model,
+    messages,
+    temperature: Number.isFinite(Number(body.temperature)) ? Math.max(0, Math.min(1.2, Number(body.temperature))) : 0.65,
+    max_tokens: Math.max(512, Math.min(8000, Number(process.env.AI_MAX_TOKENS || 4000))),
+  };
+  if (tools.length) {
+    requestPayload.tools = tools;
+    requestPayload.tool_choice = 'auto';
+  }
+
+  let upstream;
+  for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
+    upstream = await fetchJson(aiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + process.env.AI_API_KEY,
+      },
+      body: JSON.stringify(requestPayload),
+    }, 90_000);
+
+    const choice = upstream.choices && upstream.choices[0];
+    const message = choice && choice.message;
+    const calls = message && Array.isArray(message.tool_calls) ? message.tool_calls : [];
+    if (!calls.length || round === MAX_TOOL_ROUNDS) return upstream;
+
+    messages.push(message);
+    for (const call of calls.slice(0, 4)) {
+      const name = call.function && call.function.name;
+      let args = {};
+      try { args = JSON.parse((call.function && call.function.arguments) || '{}'); } catch {
+        args = {};
+      }
+      let result;
+      try {
+        result = await runTool(name, args);
+      } catch (error) {
+        result = { available: false, error: error.message || 'Search request failed.' };
+      }
+      messages.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: JSON.stringify(result),
+      });
+    }
+    requestPayload.messages = messages;
+  }
+
+  return upstream;
+}
+
+function applyCors(req, res) {
+  const origin = req.headers.origin;
+  const configured = (process.env.ALLOWED_ORIGINS || '').split(',').map((item) => item.trim()).filter(Boolean);
+  if (!configured.length) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  } else if (origin && configured.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+}
+
+async function handler(req, res) {
+  applyCors(req, res);
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  const url = new URL(req.url || '/', 'http://localhost');
+  if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/')) {
+    return json(res, 200, {
+      ok: true,
+      name: 'NOVA Agent',
+      version: '0.2.0',
+      aiConfigured: Boolean(process.env.AI_API_KEY),
+      webResearchConfigured: Boolean(process.env.BRAVE_SEARCH_API_KEY),
+      creatorStoreConfigured: Boolean(process.env.ROBLOX_API_KEY),
+      clientAuthRequired: NODE_ENV === 'production',
+      clientAuthConfigured: Boolean(process.env.NOVA_API_KEY),
+    });
+  }
+
+  if (!['POST'].includes(req.method)) {
+    return json(res, 405, { error: { message: 'Method not allowed.' } });
+  }
+  if (!checkRateLimit(getClientIp(req))) {
+    return json(res, 429, { error: { message: 'Rate limit reached. Please try again shortly.' } });
+  }
+  if (!isAuthorized(req)) {
+    const message = NODE_ENV === 'production' && !process.env.NOVA_API_KEY
+      ? 'Backend is not ready: set NOVA_API_KEY before enabling production requests.'
+      : 'Invalid or missing NOVA server access key.';
+    return json(res, 401, { error: { message } });
+  }
+
+  try {
+    const body = await readJsonBody(req);
+    if (url.pathname === '/api/search/web') {
+      return json(res, 200, await searchWeb(body));
+    }
+    if (url.pathname === '/api/search/creator-store') {
+      return json(res, 200, await searchCreatorStore(body));
+    }
+    if (url.pathname === '/v1/chat/completions' || url.pathname === '/api/chat') {
+      return json(res, 200, await createCompletion(body));
+    }
+    return json(res, 404, { error: { message: 'Route not found.' } });
+  } catch (error) {
+    const status = Number(error.statusCode || 500);
+    return json(res, status, {
+      error: {
+        message: error.message || 'Unexpected server error.',
+        details: status >= 500 ? undefined : error.details,
+      },
+    });
+  }
+}
+
+const server = http.createServer((req, res) => {
+  handler(req, res).catch((error) => {
+    json(res, 500, { error: { message: error.message || 'Unexpected server error.' } });
+  });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log('NOVA Agent listening on ' + HOST + ':' + PORT);
+  if (NODE_ENV === 'production' && !process.env.NOVA_API_KEY) {
+    console.error('WARNING: Set NOVA_API_KEY before exposing this server publicly.');
+  }
+  if (!process.env.AI_API_KEY) console.warn('AI_API_KEY is not configured yet.');
+});
+
+export { buildTools, searchWeb, searchCreatorStore };
