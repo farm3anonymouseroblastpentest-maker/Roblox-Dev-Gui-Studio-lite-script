@@ -60,6 +60,7 @@ local settings = readJson(SETTINGS_FILE, { endpoint = "", model = "", apiKey = "
 settings.endpoint = settings.endpoint or ""
 settings.model = settings.model or ""
 settings.apiKey = settings.apiKey or ""
+settings.blenderSync = settings.blenderSync == true
 
 local activeProjectId, requestBusy, lastAssistantReply = nil, false, ""
 local gui, panel, hubView, editorView
@@ -67,6 +68,8 @@ local projectModal, settingsModal, statusLabel
 local projectList, chatList, chatInput
 local projectNameInput, projectDescriptionInput
 local endpointInput, modelInput, apiKeyInput
+local blenderSyncButton
+local blenderSyncDraft = false
 local projectCard, settingsCard
 local showEditor
 
@@ -327,7 +330,7 @@ local function createProject(name, description)
     local id = newId()
     local project = {
         id = id, name = name, description = description,
-        memory = {}, chat = {}, createdAt = os.time(), updatedAt = os.time(),
+        memory = {}, chat = {}, buildObjects = {}, createdAt = os.time(), updatedAt = os.time(),
     }
     projectsData.projects[id] = project
     table.insert(projectsData.order, id)
@@ -360,6 +363,95 @@ local function findAiObject(id, project)
         if object:GetAttribute(OBJECT_ID_ATTRIBUTE) == scopedId then return object end
     end
     return nil
+end
+
+local function updateBuildObjectSnapshot(project, operations)
+    project.buildObjects = project.buildObjects or {}
+    for _, operation in ipairs(operations or {}) do
+        if type(operation) == "table" and type(operation.id) == "string" then
+            local id = operation.id
+            local action = operation.action or "create"
+            if action == "delete" then
+                project.buildObjects[id] = nil
+            elseif action == "create" then
+                local properties = {}
+                for key, value in pairs(operation.properties or {}) do properties[key] = value end
+                project.buildObjects[id] = {
+                    id = id,
+                    class = operation.class,
+                    parent = operation.parent or "Project",
+                    properties = properties,
+                }
+            elseif action == "update" then
+                local item = project.buildObjects[id]
+                if not item then
+                    local instance = findAiObject(id, project)
+                    item = {
+                        id = id,
+                        class = instance and instance.ClassName or operation.class,
+                        parent = operation.parent or "Project",
+                        properties = {},
+                    }
+                    project.buildObjects[id] = item
+                end
+                item.properties = item.properties or {}
+                for key, value in pairs(operation.properties or {}) do item.properties[key] = value end
+                if operation.parent then item.parent = operation.parent end
+            end
+        end
+    end
+    project.updatedAt = os.time()
+end
+
+local function getBackendBaseUrl()
+    local endpoint = string.gsub(settings.endpoint or "", "^%s*(.-)%s*$", "%1")
+    endpoint = string.gsub(endpoint, "/v1/chat/completions/?$", "")
+    endpoint = string.gsub(endpoint, "/api/chat/?$", "")
+    return string.gsub(endpoint, "/+$", "")
+end
+
+local function syncProjectWithBlender(project)
+    if not settings.blenderSync then return true end
+    local requestFunction = getRequestFunction()
+    if not requestFunction then return false, "HTTP requests are unavailable." end
+    local base = getBackendBaseUrl()
+    if base == "" then return false, "Set the NOVA backend URL first." end
+
+    local objects = {}
+    for _, item in pairs(project.buildObjects or {}) do
+        table.insert(objects, item)
+    end
+    table.sort(objects, function(a, b) return tostring(a.id) < tostring(b.id) end)
+
+    local payload = {
+        projectId = project.id,
+        name = project.name or "Untitled project",
+        description = project.description or "",
+        objects = objects,
+    }
+    local headers = { ["Content-Type"] = "application/json" }
+    if settings.apiKey ~= "" then headers.Authorization = "Bearer " .. settings.apiKey end
+    local ok, response = pcall(function()
+        return requestFunction({
+            Url = base .. "/api/blender/sync",
+            Method = "POST",
+            Headers = headers,
+            Body = HttpService:JSONEncode(payload),
+        })
+    end)
+    if not ok or type(response) ~= "table" then
+        return false, "Blender sync request failed: " .. tostring(response)
+    end
+    local code = tonumber(response.StatusCode or response.Status or 0) or 0
+    local body = response.Body or response.body or ""
+    if code < 200 or code >= 300 then
+        return false, "Blender sync returned HTTP " .. tostring(code) .. ": " .. string.sub(body, 1, 220)
+    end
+    local decodeOk, result = pcall(function() return HttpService:JSONDecode(body) end)
+    if not decodeOk or type(result) ~= "table" or result.ok ~= true then
+        return false, "Blender sync returned an invalid response."
+    end
+    return true, result
 end
 
 local function ensureProjectBuildRoot(project)
@@ -659,6 +751,7 @@ local function processUserMessage(text)
         else
             reply = tostring(result.reply or "Plan received.")
             local count, errors = applyOperations(project, result.operations or {})
+            updateBuildObjectSnapshot(project, result.operations or {})
             if count > 0 then
                 reply = reply .. "\n\nApplied " .. count .. " build change(s) to this project's model in the current workspace."
             end
@@ -677,10 +770,18 @@ local function processUserMessage(text)
         table.insert(project.chat, { role = "assistant", content = reply, time = os.time() })
         project.updatedAt = os.time()
         saveProjects()
+        if settings.blenderSync and result then
+            local synced, syncResult = syncProjectWithBlender(project)
+            if synced then
+                updateStatus("Blender snapshot synced • " .. tostring(syncResult.objectCount or 0) .. " objects", palette.green)
+            else
+                updateStatus("Blender sync: " .. tostring(syncResult), palette.red)
+            end
+        end
         lastAssistantReply = reply
         requestBusy = false
         renderChat()
-        updateStatus("Project memory saved • " .. storageMode, palette.green)
+        if not settings.blenderSync then updateStatus("Project memory saved • " .. storageMode, palette.green) end
     end)
 end
 
@@ -913,6 +1014,11 @@ settingsNote.Position = UDim2.fromOffset(18, 263)
 settingsNote.Size = UDim2.new(1, -36, 0, 36)
 settingsNote.TextWrapped = true
 local testConnectionButton = makeButton(settingsCard, "TEST BACKEND", UDim2.fromOffset(126, 28), UDim2.new(0, 18, 1, -86), false)
+blenderSyncButton = makeButton(settingsCard, "BLENDER SYNC: OFF", UDim2.fromOffset(150, 28), UDim2.new(0, 158, 1, -86), false)
+blenderSyncButton.MouseButton1Click:Connect(function()
+    blenderSyncDraft = not blenderSyncDraft
+    blenderSyncButton.Text = blenderSyncDraft and "BLENDER SYNC: ON" or "BLENDER SYNC: OFF"
+end)
 local cancelSettingsButton = makeButton(settingsCard, "CANCEL", UDim2.new(0.46, -5, 0, 40), UDim2.new(0, 18, 1, -54), false)
 local saveSettingsButton = makeButton(settingsCard, "SAVE SETTINGS", UDim2.new(0.54, -22, 0, 40), UDim2.new(0.46, 4, 1, -54), true)
 
@@ -961,6 +1067,8 @@ settingsButton.MouseButton1Click:Connect(function()
     endpointInput.Text = settings.endpoint
     modelInput.Text = settings.model
     apiKeyInput.Text = settings.apiKey
+    blenderSyncDraft = settings.blenderSync == true
+    blenderSyncButton.Text = blenderSyncDraft and "BLENDER SYNC: ON" or "BLENDER SYNC: OFF"
     settingsModal.Visible = true
 end)
 cancelSettingsButton.MouseButton1Click:Connect(function() settingsModal.Visible = false end)
@@ -968,6 +1076,7 @@ saveSettingsButton.MouseButton1Click:Connect(function()
     settings.endpoint = string.gsub(endpointInput.Text or "", "^%s*(.-)%s*$", "%1")
     settings.model = string.gsub(modelInput.Text or "", "^%s*(.-)%s*$", "%1")
     settings.apiKey = apiKeyInput.Text or ""
+    settings.blenderSync = blenderSyncDraft
     saveSettings()
     settingsModal.Visible = false
     updateStatus("AI settings saved • " .. storageMode, palette.green)
