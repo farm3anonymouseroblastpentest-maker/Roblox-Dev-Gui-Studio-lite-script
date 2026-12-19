@@ -403,6 +403,67 @@ local function updateBuildObjectSnapshot(project, operations)
     project.updatedAt = os.time()
 end
 
+local function sceneValue(value)
+    local valueType = typeof(value)
+    if valueType == "Vector3" then
+        return {value.X, value.Y, value.Z}
+    elseif valueType == "Color3" then
+        return string.format("#%02X%02X%02X",
+            math.floor(value.R * 255 + 0.5),
+            math.floor(value.G * 255 + 0.5),
+            math.floor(value.B * 255 + 0.5))
+    elseif valueType == "EnumItem" then
+        return value.Name
+    elseif type(value) == "number" or type(value) == "string" or type(value) == "boolean" then
+        return value
+    end
+    return nil
+end
+
+-- Rebuild the project registry from the live generated model before every AI request.
+-- This prevents the agent from planning against stale or incomplete remembered objects.
+local function refreshProjectSceneSnapshot(project)
+    local buildsFolder = workspace:FindFirstChild("NOVA AI Builds")
+    local root = buildsFolder and buildsFolder:FindFirstChild(project.id)
+    local fresh = {}
+    if root then
+        local prefix = project.id .. "::"
+        for _, object in ipairs(root:GetDescendants()) do
+            local attribute = object:GetAttribute(OBJECT_ID_ATTRIBUTE)
+            if type(attribute) == "string" and string.sub(attribute, 1, #prefix) == prefix then
+                local id = string.sub(attribute, #prefix + 1)
+                if id ~= "" then
+                    local parentId = "Project"
+                    local parent = object.Parent
+                    if parent and parent ~= root then
+                        local parentAttribute = parent:GetAttribute(OBJECT_ID_ATTRIBUTE)
+                        if type(parentAttribute) == "string" and string.sub(parentAttribute, 1, #prefix) == prefix then
+                            parentId = string.sub(parentAttribute, #prefix + 1)
+                        end
+                    end
+                    local properties = {}
+                    for _, property in ipairs({"Name", "Size", "Position", "Orientation", "Color", "Material", "Shape", "Transparency", "Anchored", "CanCollide", "Reflectance"}) do
+                        local ok, value = pcall(function() return object[property] end)
+                        if ok then
+                            local safeValue = sceneValue(value)
+                            if safeValue ~= nil then properties[property] = safeValue end
+                        end
+                    end
+                    fresh[id] = {
+                        id = id,
+                        class = object.ClassName,
+                        parent = parentId,
+                        properties = properties,
+                    }
+                end
+            end
+        end
+    end
+    project.buildObjects = fresh
+    project.updatedAt = os.time()
+    return #({}) -- registry is now refreshed from live workspace state
+end
+
 local function getBackendBaseUrl()
     local endpoint = string.gsub(settings.endpoint or "", "^%s*(.-)%s*$", "%1")
     endpoint = string.gsub(endpoint, "/v1/chat/completions/?$", "")
@@ -579,7 +640,9 @@ local function resolveParent(project, parentId)
         return ensureProjectBuildRoot(project)
     end
     if parentId == "Lighting" then return Lighting end
-    return findAiObject(parentId, project) or ensureProjectBuildRoot(project)
+    local parent = findAiObject(parentId, project)
+    if not parent then error("Unknown parent object ID: " .. tostring(parentId)) end
+    return parent
 end
 
 local function applyOperations(project, operations)
@@ -601,7 +664,7 @@ local function applyOperations(project, operations)
             if action == "create" then
                 if not allowedClasses[className] then error("Blocked class: " .. tostring(className)) end
                 local object = findAiObject(objectId, project)
-                if object then object:Destroy() end
+                if object then error("Object ID already exists; use action=update instead of replacing it: " .. objectId) end
                 object = Instance.new(className)
                 object:SetAttribute(OBJECT_ID_ATTRIBUTE, project.id .. "::" .. objectId)
                 object.Parent = resolveParent(project, operation.parent)
@@ -635,7 +698,7 @@ local function makeSystemPrompt(project)
     for id, item in pairs(project.buildObjects or {}) do
         local properties = item.properties or {}
         local fields = {}
-        for _, key in ipairs({"Name", "Size", "Position", "Orientation", "Color", "Material", "Shape", "Transparency"}) do
+        for _, key in ipairs({"Name", "Size", "Position", "Orientation", "Color", "Material", "Shape", "Transparency", "Anchored", "CanCollide", "Reflectance"}) do
             if properties[key] ~= nil then
                 local ok, encoded = pcall(function() return HttpService:JSONEncode(properties[key]) end)
                 if ok then table.insert(fields, key .. "=" .. encoded) end
@@ -647,7 +710,7 @@ local function makeSystemPrompt(project)
     end
     table.sort(sceneEntries)
     local totalSceneObjects = #sceneEntries
-    while #sceneEntries > 120 do table.remove(sceneEntries) end
+    while #sceneEntries > 200 do table.remove(sceneEntries) end
     local sceneText = #sceneEntries > 0 and table.concat(sceneEntries, "\n- ") or "None generated yet."
     if totalSceneObjects > #sceneEntries then
         sceneText = sceneText .. "\nOnly " .. #sceneEntries .. " of " .. totalSceneObjects .. " objects are listed; use the visible IDs only."
@@ -703,6 +766,7 @@ local function extractAssistantContent(decoded)
 end
 
 local function sendToAgent(project)
+    refreshProjectSceneSnapshot(project)
     local requestFunction = getRequestFunction()
     if not requestFunction then
         return nil, "This executor does not expose an HTTP request function. Configure a compatible executor or a local proxy."
