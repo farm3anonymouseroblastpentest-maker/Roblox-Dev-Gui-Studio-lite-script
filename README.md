@@ -47,14 +47,15 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 
 ## Quick setup
 
-1. Deploy the Node backend by following [docs/AGENT-BACKEND.md](docs/AGENT-BACKEND.md).
-2. Set the backend's AI provider key and model in the hosting provider's environment settings.
-3. Add a long random `NOVA_API_KEY` server environment value.
+1. In Render, choose **New → Blueprint** and connect this GitHub repository. Render reads the included `render.yaml` setup.
+2. Enter your Google AI Studio API key when Render prompts for `AI_API_KEY`. The Blueprint generates `NOVA_API_KEY) automatically.
+3. Deploy the service, then copy the generated `NOVA_API_KEY` from the Render service's Environment page.
 4. In Roblox Studio Lite, run [src/NovaDevStudio.lua](src/NovaDevStudio.lua).
-5. Open the gear icon and enter the full backend URL, ending in `/v1/chat/completions`.
-6. Paste the same NOVA server key into the GUI, save settings, and press Test Backend.
-7. To preview on your phone, open the backend `/mobile` page and enable **3D Sync** in the Roblox GUI. To use desktop Blender, install the companion from [blender/README.md](blender/README.md) and connect it to the same backend.
-8. Create a project and start building.
+5. Open the gear icon and enter your backend URL ending in `/v1/chat/completions`, paste the generated NOVA key, save settings, and press Test Backend.
+6. Turn **3D SYNC: ON**, save settings, and create a project/build.
+7. Open `https://YOUR-SERVICE.onrender.com/mobile` on your phone to view the scene. Desktop Blender is optional; see [blender/README.md](blender/README.md) for its setup.
+
+The Render free service can sleep when idle and its local filesystem is temporary. Download scene JSON backups regularly; project snapshots stored only on the service may disappear after a spin-down, restart, or redeploy.
 
 The repository contains no real API keys. Never commit provider keys, Roblox keys, or the backend access key.
 
