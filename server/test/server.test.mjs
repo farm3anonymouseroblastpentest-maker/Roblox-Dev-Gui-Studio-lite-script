@@ -359,6 +359,6 @@ test('mobile companion route serves the browser viewer without exposing project 
   await handler(req, res);
   assert.equal(res.statusCode, 200);
   assert.match(res.headers['Content-Type'], /text\/html/);
-  assert.match(res.body, /NOVA MOBILE 3D STUDIO/);
-  assert.match(res.body, /\/api\/blender\/projects/);
+  assert.match(String(res.body), /NOVA MOBILE 3D STUDIO/);
+  assert.match(String(res.body), /\/api\/blender\/projects/);
 });
