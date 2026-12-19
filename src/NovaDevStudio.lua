@@ -1,11 +1,11 @@
 --[[
   Roblox Dev GUI Studio Lite - NOVA
-  Version: 0.5.0
+  Version: 0.5.1
   Run in your own Roblox Studio Lite editing session with a compatible executor.
   Only safe, allow-listed Instance operations are applied. AI-generated Lua is
   never automatically executed.
 ]]
-local VERSION = "0.5.0"
+local VERSION = "0.5.1"
 local APP_NAME = "NOVA • DEV STUDIO"
 local DATA_DIR = "RobloxDevGuiStudioLite"
 local PROJECTS_FILE = DATA_DIR .. "/projects.json"
