@@ -607,7 +607,7 @@ async function reviewVisualScene(body) {
     'Project: ' + String(source.name || body.name || 'Untitled').slice(0, 120),
     'Description: ' + String(source.description || '').slice(0, 1000),
     'Scene object context (JSON): ' + JSON.stringify(objects).slice(0, 90000),
-  ].join('\\n\\n');
+  ].join('\n\n');
   const payload = {
     model,
     messages: [{ role: 'user', content: [
@@ -625,7 +625,7 @@ async function reviewVisualScene(body) {
   const message = upstream.choices && upstream.choices[0] && upstream.choices[0].message;
   const content = message && message.content;
   const review = typeof content === 'string' ? content
-    : Array.isArray(content) ? content.map((part) => part && (part.text || '')).join('\\n') : '';
+    : Array.isArray(content) ? content.map((part) => part && (part.text || '')).join('\n') : '';
   if (!review.trim()) {
     const error = new Error('The selected AI model did not return a visual review. Check that the configured model supports image input.');
     error.statusCode = 502;
