@@ -536,8 +536,8 @@ local function sendToAgent(project)
     if not requestFunction then
         return nil, "This executor does not expose an HTTP request function. Configure a compatible executor or a local proxy."
     end
-    if settings.endpoint == "" or settings.model == "" then
-        return nil, "Open Settings and enter an AI endpoint URL and model name first. The script does not include a paid key or pretend to have unlimited AI."
+    if settings.endpoint == "" then
+        return nil, "Open Settings and enter your NOVA backend URL first. The model can be selected on the backend."
     end
 
     local messages = {{ role = "system", content = makeSystemPrompt(project) }}
@@ -552,7 +552,7 @@ local function sendToAgent(project)
 
     local headers = { ["Content-Type"] = "application/json" }
     if settings.apiKey ~= "" then headers.Authorization = "Bearer " .. settings.apiKey end
-    local payload = { model = settings.model, messages = messages, temperature = 0.65 }
+    local payload = { model = settings.model ~= "" and settings.model or "server-default", messages = messages, temperature = 0.65 }
     local ok, response = pcall(function()
         return requestFunction({
             Url = settings.endpoint,
@@ -842,24 +842,66 @@ end)
 
 settingsModal, settingsCard = createOverlay(panel, "AI agent connection", 390)
 settingsCard.Size = UDim2.new(0.9, 0, 0, 390)
-local endpointLabel = makeText(settingsCard, "OPENAI-COMPATIBLE CHAT COMPLETIONS URL", 10, palette.cyan, Enum.Font.GothamBold)
+local endpointLabel = makeText(settingsCard, "NOVA BACKEND URL (FULL /v1/chat/completions URL)", 10, palette.cyan, Enum.Font.GothamBold)
 endpointLabel.Position = UDim2.fromOffset(18, 54)
 endpointLabel.Size = UDim2.new(1, -36, 0, 20)
-endpointInput = makeInput(settingsCard, "https://your-provider.example/v1/chat/completions", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 77), false)
+endpointInput = makeInput(settingsCard, "https://your-service.onrender.com/v1/chat/completions", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 77), false)
 local modelLabel = makeText(settingsCard, "MODEL", 10, palette.cyan, Enum.Font.GothamBold)
 modelLabel.Position = UDim2.fromOffset(18, 124)
 modelLabel.Size = UDim2.new(1, -36, 0, 20)
-modelInput = makeInput(settingsCard, "Provider model name", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 147), false)
-local keyLabel = makeText(settingsCard, "API KEY (OPTIONAL FOR YOUR OWN PROXY)", 10, palette.cyan, Enum.Font.GothamBold)
+modelInput = makeInput(settingsCard, "Optional: backend model override", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 147), false)
+local keyLabel = makeText(settingsCard, "NOVA SERVER ACCESS KEY (NOT THE AI PROVIDER KEY)", 10, palette.cyan, Enum.Font.GothamBold)
 keyLabel.Position = UDim2.fromOffset(18, 194)
 keyLabel.Size = UDim2.new(1, -36, 0, 20)
-apiKeyInput = makeInput(settingsCard, "Paste your provider key", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 217), false)
-local settingsNote = makeText(settingsCard, "Keys are stored in your executor's local data file, not in this GitHub repository. Never share this file.", 10, palette.muted)
+apiKeyInput = makeInput(settingsCard, "Paste NOVA_API_KEY from your backend settings", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 217), false)
+local settingsNote = makeText(settingsCard, "Your AI provider key stays on the backend. The NOVA access key is saved locally; do not share your script or settings file.", 10, palette.muted)
 settingsNote.Position = UDim2.fromOffset(18, 263)
-settingsNote.Size = UDim2.new(1, -36, 0, 40)
+settingsNote.Size = UDim2.new(1, -36, 0, 36)
 settingsNote.TextWrapped = true
+local testConnectionButton = makeButton(settingsCard, "TEST BACKEND", UDim2.fromOffset(126, 28), UDim2.new(0, 18, 1, -86), false)
 local cancelSettingsButton = makeButton(settingsCard, "CANCEL", UDim2.new(0.46, -5, 0, 40), UDim2.new(0, 18, 1, -54), false)
 local saveSettingsButton = makeButton(settingsCard, "SAVE SETTINGS", UDim2.new(0.54, -22, 0, 40), UDim2.new(0.46, 4, 1, -54), true)
+
+local function testBackendConnection()
+    local requestFunction = getRequestFunction()
+    local endpoint = string.gsub(endpointInput.Text or "", "^%s*(.-)%s*$", "%1")
+    if not requestFunction then
+        updateStatus("HTTP request is unavailable in this executor.", palette.red)
+        return
+    end
+    if endpoint == "" then
+        updateStatus("Enter the backend URL first.", palette.red)
+        return
+    end
+
+    local base = string.gsub(endpoint, "/v1/chat/completions/?$", "")
+    base = string.gsub(base, "/api/chat/?$", "")
+    local healthUrl = base .. "/health"
+    updateStatus("Testing NOVA backend…", palette.cyan)
+    task.spawn(function()
+        local ok, response = pcall(function()
+            return requestFunction({ Url = healthUrl, Method = "GET" })
+        end)
+        if not ok or type(response) ~= "table" then
+            updateStatus("Could not reach backend: " .. tostring(response), palette.red)
+            return
+        end
+        local code = tonumber(response.StatusCode or response.Status or 0) or 0
+        local body = response.Body or response.body or ""
+        local decodedOk, data = pcall(function() return HttpService:JSONDecode(body) end)
+        if code < 200 or code >= 300 or not decodedOk or type(data) ~= "table" or data.ok ~= true then
+            updateStatus("Backend check failed. Check URL and server logs.", palette.red)
+            return
+        end
+        if data.aiConfigured then
+            updateStatus("Backend online • AI provider configured", palette.green)
+        else
+            updateStatus("Backend online • AI_API_KEY still missing", palette.red)
+        end
+    end)
+end
+
+testConnectionButton.MouseButton1Click:Connect(testBackendConnection)
 
 settingsButton.MouseButton1Click:Connect(function()
     endpointInput.Text = settings.endpoint
