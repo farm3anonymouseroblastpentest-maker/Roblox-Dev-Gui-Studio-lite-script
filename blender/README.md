@@ -1,6 +1,6 @@
 # NOVA Blender Bridge
 
-The companion extension connects desktop Blender to the same NOVA Agent backend used by the Roblox GUI.
+The companion extension connects desktop Blender to the same NOVA Agent backend used by the Roblox GUI. Phone users can use the browser-based viewer at `/mobile` instead; Blender is optional.
 
 ## What it does
 
@@ -59,7 +59,7 @@ Roblox's official Importer supports GLB/glTF and multi-object hierarchies. The R
 
 ## Important notes
 
-- Blender is desktop software. It does not run inside the Roblox mobile Studio Lite UI or on an ordinary Android phone.
+- Blender is desktop software. It does not run inside the Roblox mobile Studio Lite UI or on an ordinary Android phone. Use the backend's `/mobile` browser viewer for phone preview and basic GLB export.
 - Blender does not automatically stay connected to a closed Roblox session. The bridge uses snapshots sent by the Roblox client to the NOVA backend.
 - Without a persistent disk mounted to the backend, snapshots may be lost when the backend restarts or redeploys. Configure `NOVA_DATA_DIR` to a persistent storage mount if your host plan provides one.
 - The bridge is an early integration. Always save a copy of your `.blend` project before syncing a snapshot; syncing replaces the previous collection with the same NOVA project collection name.
