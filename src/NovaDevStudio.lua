@@ -1,0 +1,891 @@
+--[[
+  Roblox Dev GUI Studio Lite - NOVA
+  Version: 0.1.0
+  Run in your own Roblox Studio Lite editing session with a compatible executor.
+  Only safe, allow-listed Instance operations are applied. AI-generated Lua is
+  never automatically executed.
+]]
+local VERSION = "0.1.0"
+local APP_NAME = "NOVA • DEV STUDIO"
+local DATA_DIR = "RobloxDevGuiStudioLite"
+local PROJECTS_FILE = DATA_DIR .. "/projects.json"
+local SETTINGS_FILE = DATA_DIR .. "/settings.json"
+local OBJECT_ID_ATTRIBUTE = "NovaDevObjectId"
+
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local LocalPlayer = Players.LocalPlayer
+
+local function getRequestFunction()
+    if type(request) == "function" then return request end
+    if type(http_request) == "function" then return http_request end
+    if type(syn) == "table" and type(syn.request) == "function" then return syn.request end
+    if type(http) == "table" and type(http.request) == "function" then return http.request end
+    return nil
+end
+
+local function canUseFiles()
+    return type(readfile) == "function" and type(writefile) == "function"
+        and type(isfile) == "function" and type(makefolder) == "function"
+end
+
+local storageMode = canUseFiles() and "Local file storage" or "Session only"
+if canUseFiles() then
+    pcall(function()
+        if type(isfolder) ~= "function" or not isfolder(DATA_DIR) then makefolder(DATA_DIR) end
+    end)
+end
+
+local function readJson(path, fallback)
+    if not canUseFiles() then return fallback end
+    local ok, raw = pcall(readfile, path)
+    if not ok or type(raw) ~= "string" or raw == "" then return fallback end
+    local decodedOk, decoded = pcall(function() return HttpService:JSONDecode(raw) end)
+    if decodedOk and type(decoded) == "table" then return decoded end
+    return fallback
+end
+
+local function writeJson(path, value)
+    if not canUseFiles() then return false end
+    local ok, raw = pcall(function() return HttpService:JSONEncode(value) end)
+    if not ok then return false end
+    return pcall(writefile, path, raw)
+end
+
+local projectsData = readJson(PROJECTS_FILE, { projects = {}, order = {} })
+projectsData.projects = projectsData.projects or {}
+projectsData.order = projectsData.order or {}
+local settings = readJson(SETTINGS_FILE, { endpoint = "", model = "", apiKey = "" })
+settings.endpoint = settings.endpoint or ""
+settings.model = settings.model or ""
+settings.apiKey = settings.apiKey or ""
+
+local activeProjectId, requestBusy, lastAssistantReply = nil, false, ""
+local gui, panel, hubView, editorView
+local projectModal, settingsModal, statusLabel
+local projectList, chatList, chatInput
+local projectNameInput, projectDescriptionInput
+local endpointInput, modelInput, apiKeyInput
+local projectCard, settingsCard
+local showEditor
+
+local palette = {
+    background = Color3.fromRGB(12, 12, 22),
+    panel = Color3.fromRGB(22, 22, 38),
+    panelSoft = Color3.fromRGB(30, 30, 50),
+    violet = Color3.fromRGB(137, 106, 255),
+    cyan = Color3.fromRGB(93, 224, 255),
+    text = Color3.fromRGB(242, 241, 255),
+    muted = Color3.fromRGB(155, 156, 183),
+    green = Color3.fromRGB(104, 226, 177),
+    red = Color3.fromRGB(255, 118, 143),
+}
+
+local function newId()
+    return HttpService:GenerateGUID(false)
+end
+
+local function saveProjects()
+    if not writeJson(PROJECTS_FILE, projectsData) then storageMode = "Session only (file API unavailable)" end
+end
+
+local function saveSettings()
+    if not writeJson(SETTINGS_FILE, settings) then storageMode = "Session only (file API unavailable)" end
+end
+
+local function getActiveProject()
+    if not activeProjectId then return nil end
+    return projectsData.projects[activeProjectId]
+end
+
+local function addCorner(object, radius)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, radius or 12)
+    corner.Parent = object
+    return corner
+end
+
+local function addStroke(object, color, transparency, thickness)
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = color or palette.violet
+    stroke.Transparency = transparency or 0.55
+    stroke.Thickness = thickness or 1
+    stroke.Parent = object
+    return stroke
+end
+
+local function makeText(parent, text, size, color, font)
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Text = text or ""
+    label.TextColor3 = color or palette.text
+    label.TextSize = size or 14
+    label.Font = font or Enum.Font.Gotham
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.TextYAlignment = Enum.TextYAlignment.Center
+    label.Parent = parent
+    return label
+end
+
+local function makeButton(parent, text, size, position, primary)
+    local button = Instance.new("TextButton")
+    button.Size = size
+    button.Position = position
+    button.BackgroundColor3 = primary and palette.violet or palette.panelSoft
+    button.BackgroundTransparency = primary and 0.04 or 0.12
+    button.Text = text
+    button.TextColor3 = palette.text
+    button.TextSize = 14
+    button.Font = Enum.Font.GothamSemibold
+    button.AutoButtonColor = true
+    button.Parent = parent
+    addCorner(button, 10)
+    if not primary then addStroke(button, palette.cyan, 0.78, 1) end
+    return button
+end
+
+local function makeInput(parent, placeholder, size, position, multiline)
+    local box = Instance.new("TextBox")
+    box.Size = size
+    box.Position = position
+    box.BackgroundColor3 = palette.background
+    box.BackgroundTransparency = 0.12
+    box.TextColor3 = palette.text
+    box.PlaceholderColor3 = palette.muted
+    box.PlaceholderText = placeholder
+    box.Text = ""
+    box.TextSize = 14
+    box.Font = Enum.Font.Gotham
+    box.ClearTextOnFocus = false
+    box.TextXAlignment = Enum.TextXAlignment.Left
+    box.TextYAlignment = multiline and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
+    box.TextWrapped = multiline == true
+    box.MultiLine = multiline == true
+    box.Parent = parent
+    addCorner(box, 10)
+    addStroke(box, palette.violet, 0.78, 1)
+    local padding = Instance.new("UIPadding")
+    padding.PaddingLeft = UDim.new(0, 12)
+    padding.PaddingRight = UDim.new(0, 12)
+    padding.PaddingTop = UDim.new(0, multiline and 10 or 0)
+    padding.Parent = box
+    return box
+end
+
+local function createOverlay(parent, titleText, height)
+    local overlay = Instance.new("Frame")
+    overlay.Size = UDim2.fromScale(1, 1)
+    overlay.BackgroundColor3 = Color3.new(0, 0, 0)
+    overlay.BackgroundTransparency = 0.32
+    overlay.Visible = false
+    overlay.ZIndex = 20
+    overlay.Parent = parent
+
+    local card = Instance.new("Frame")
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    card.Position = UDim2.fromScale(0.5, 0.5)
+    card.Size = UDim2.new(0.84, 0, 0, height)
+    card.BackgroundColor3 = palette.panel
+    card.BackgroundTransparency = 0.04
+    card.ZIndex = 21
+    card.Parent = overlay
+    addCorner(card, 18)
+    addStroke(card, palette.violet, 0.25, 1.4)
+
+    local title = makeText(card, titleText, 20, palette.text, Enum.Font.GothamBold)
+    title.Position = UDim2.fromOffset(20, 10)
+    title.Size = UDim2.new(1, -60, 0, 36)
+    title.ZIndex = 22
+    return overlay, card
+end
+
+local function updateStatus(message, color)
+    if statusLabel then
+        statusLabel.Text = message
+        statusLabel.TextColor3 = color or palette.muted
+    end
+end
+
+local function refreshProjectList()
+    if not projectList then return end
+    for _, child in ipairs(projectList:GetChildren()) do
+        if child:IsA("Frame") or child:IsA("TextLabel") then child:Destroy() end
+    end
+    local shown = 0
+    for index = #projectsData.order, 1, -1 do
+        local id = projectsData.order[index]
+        local project = projectsData.projects[id]
+        if project then
+            shown = shown + 1
+            local card = Instance.new("Frame")
+            card.Size = UDim2.new(1, -8, 0, 86)
+            card.BackgroundColor3 = palette.panelSoft
+            card.BackgroundTransparency = 0.16
+            card.LayoutOrder = shown
+            card.Parent = projectList
+            addCorner(card, 12)
+            addStroke(card, palette.cyan, 0.84, 1)
+
+            local name = makeText(card, project.name or "Untitled project", 16, palette.text, Enum.Font.GothamBold)
+            name.Position = UDim2.fromOffset(14, 9)
+            name.Size = UDim2.new(1, -150, 0, 24)
+            local description = makeText(card, project.description or "No description", 12, palette.muted)
+            description.Position = UDim2.fromOffset(14, 35)
+            description.Size = UDim2.new(1, -150, 0, 34)
+            description.TextWrapped = true
+            description.TextYAlignment = Enum.TextYAlignment.Top
+
+            local openButton = makeButton(card, "OPEN  →", UDim2.fromOffset(104, 38), UDim2.new(1, -116, 0.5, -19), true)
+            openButton.MouseButton1Click:Connect(function()
+                activeProjectId = id
+                showEditor()
+            end)
+        end
+    end
+    if shown == 0 then
+        local empty = makeText(projectList, "No projects yet. Create your first game project.", 14, palette.muted)
+        empty.Size = UDim2.new(1, -10, 0, 48)
+        empty.LayoutOrder = 1
+    end
+    projectList.CanvasSize = UDim2.new(0, 0, 0, math.max(shown * 96, 58))
+end
+
+local function showHub()
+    hubView.Visible = true
+    editorView.Visible = false
+    refreshProjectList()
+    updateStatus(storageMode, palette.muted)
+end
+
+local function appendChatBubble(role, text)
+    local bubble = Instance.new("Frame")
+    bubble.AutomaticSize = Enum.AutomaticSize.Y
+    bubble.Size = UDim2.new(1, -12, 0, 44)
+    bubble.BackgroundColor3 = role == "user" and Color3.fromRGB(49, 42, 82) or palette.panelSoft
+    bubble.BackgroundTransparency = 0.12
+    bubble.Parent = chatList
+    addCorner(bubble, 12)
+    if role == "assistant" then addStroke(bubble, palette.cyan, 0.84, 1) end
+
+    local roleLabel = makeText(bubble, role == "user" and "YOU" or "NOVA AGENT", 10,
+        role == "user" and palette.cyan or palette.violet, Enum.Font.GothamBold)
+    roleLabel.Position = UDim2.fromOffset(12, 7)
+    roleLabel.Size = UDim2.new(1, -24, 0, 16)
+
+    local content = makeText(bubble, text, 14, palette.text)
+    content.Position = UDim2.fromOffset(12, 27)
+    content.Size = UDim2.new(1, -24, 0, 0)
+    content.AutomaticSize = Enum.AutomaticSize.Y
+    content.TextWrapped = true
+    content.TextYAlignment = Enum.TextYAlignment.Top
+
+    local padding = Instance.new("UIPadding")
+    padding.PaddingBottom = UDim.new(0, 12)
+    padding.Parent = bubble
+    task.defer(function()
+        local layout = chatList:FindFirstChildOfClass("UIListLayout")
+        if layout then
+            chatList.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 16)
+            chatList.CanvasPosition = Vector2.new(0, math.max(0, chatList.CanvasSize.Y.Offset))
+        end
+    end)
+end
+
+local function renderChat()
+    for _, child in ipairs(chatList:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+    local project = getActiveProject()
+    if not project then return end
+    local title = editorView:FindFirstChild("ProjectTitle", true)
+    if title then title.Text = project.name or "Untitled project" end
+
+    lastAssistantReply = ""
+    for _, message in ipairs(project.chat or {}) do
+        appendChatBubble(message.role, message.content)
+        if message.role == "assistant" then lastAssistantReply = message.content end
+    end
+    if #(project.chat or {}) == 0 then
+        appendChatBubble("assistant", "Welcome to your project. Describe what you want to build. I will keep this project's chat history and use it as context for future improvements.")
+    end
+end
+
+showEditor = function()
+    local project = getActiveProject()
+    if not project then showHub(); return end
+    hubView.Visible = false
+    editorView.Visible = true
+    renderChat()
+    updateStatus("Project memory saved • " .. storageMode, palette.green)
+end
+
+local function createProject(name, description)
+    local id = newId()
+    local project = {
+        id = id, name = name, description = description,
+        memory = {}, chat = {}, createdAt = os.time(), updatedAt = os.time(),
+    }
+    projectsData.projects[id] = project
+    table.insert(projectsData.order, id)
+    saveProjects()
+    activeProjectId = id
+    showEditor()
+end
+
+local function rememberProjectNote(project, note)
+    project.memory = project.memory or {}
+    table.insert(project.memory, note)
+    project.updatedAt = os.time()
+    saveProjects()
+end
+
+local function findAiObject(id)
+    if type(id) ~= "string" or id == "" then return nil end
+    local folder = workspace:FindFirstChild("NOVA AI Builds")
+    if not folder then return nil end
+    for _, object in ipairs(folder:GetDescendants()) do
+        if object:GetAttribute(OBJECT_ID_ATTRIBUTE) == id then return object end
+    end
+    return nil
+end
+
+local function ensureProjectBuildRoot(project)
+    local folder = workspace:FindFirstChild("NOVA AI Builds")
+    if not folder then
+        folder = Instance.new("Folder")
+        folder.Name = "NOVA AI Builds"
+        folder.Parent = workspace
+    end
+    local root = folder:FindFirstChild(project.id)
+    if not root then
+        root = Instance.new("Model")
+        root.Name = string.gsub(project.name or "Project", "[^%w _%-]", "")
+        root:SetAttribute(OBJECT_ID_ATTRIBUTE, "project:" .. project.id)
+        root.Parent = folder
+    end
+    return root
+end
+
+local allowedClasses = {
+    Part = true, Model = true, Folder = true,
+    PointLight = true, SpotLight = true, SurfaceLight = true,
+    Attachment = true, Sound = true, Atmosphere = true, Sky = true,
+}
+
+local allowedProperties = {
+    Part = {Name=true, Size=true, Position=true, Orientation=true, Color=true, Material=true,
+        Shape=true, Anchored=true, CanCollide=true, Transparency=true, Reflectance=true},
+    Model = {Name=true},
+    Folder = {Name=true},
+    PointLight = {Name=true, Brightness=true, Range=true, Color=true, Enabled=true, Shadows=true},
+    SpotLight = {Name=true, Brightness=true, Range=true, Angle=true, Color=true, Enabled=true, Shadows=true},
+    SurfaceLight = {Name=true, Brightness=true, Range=true, Angle=true, Color=true, Enabled=true, Shadows=true},
+    Attachment = {Name=true, Position=true, Orientation=true},
+    Sound = {Name=true, SoundId=true, Volume=true, PlaybackSpeed=true, Looped=true},
+    Atmosphere = {Name=true, Density=true, Offset=true, Color=true, Decay=true, Glare=true, Haze=true},
+    Sky = {Name=true, CelestialBodiesShown=true, StarCount=true, SunAngularSize=true, MoonAngularSize=true,
+        SkyboxBk=true, SkyboxDn=true, SkyboxFt=true, SkyboxLf=true, SkyboxRt=true, SkyboxUp=true},
+}
+
+local function toVector3(value)
+    if typeof(value) == "Vector3" then return value end
+    if type(value) == "table" and #value >= 3 then
+        return Vector3.new(tonumber(value[1]) or 0, tonumber(value[2]) or 0, tonumber(value[3]) or 0)
+    end
+    return nil
+end
+
+local function toColor3(value)
+    if typeof(value) == "Color3" then return value end
+    if type(value) == "string" then
+        local hex = string.gsub(value, "#", "")
+        if #hex == 6 then
+            local r = tonumber(string.sub(hex, 1, 2), 16)
+            local g = tonumber(string.sub(hex, 3, 4), 16)
+            local b = tonumber(string.sub(hex, 5, 6), 16)
+            if r and g and b then return Color3.fromRGB(r, g, b) end
+        end
+    elseif type(value) == "table" and #value >= 3 then
+        return Color3.new(
+            math.clamp(tonumber(value[1]) or 0, 0, 1),
+            math.clamp(tonumber(value[2]) or 0, 0, 1),
+            math.clamp(tonumber(value[3]) or 0, 0, 1)
+        )
+    end
+    return nil
+end
+
+local function assignProperty(object, className, property, value)
+    if not allowedProperties[className] or not allowedProperties[className][property] then
+        return false, "Property is not allowed: " .. tostring(property)
+    end
+    local converted = value
+    if property == "Size" or property == "Position" or property == "Orientation" then
+        converted = toVector3(value)
+        if not converted then return false, "Expected a 3-number array for " .. property end
+    elseif property == "Color" or property == "Decay" then
+        converted = toColor3(value)
+        if not converted then return false, "Expected a hex color or RGB array" end
+    elseif property == "Material" then
+        if type(value) ~= "string" or not Enum.Material[value] then return false, "Unknown Material" end
+        converted = Enum.Material[value]
+    elseif property == "Shape" then
+        if type(value) ~= "string" or not Enum.PartType[value] then return false, "Unknown PartType" end
+        converted = Enum.PartType[value]
+    end
+    local ok, err = pcall(function() object[property] = converted end)
+    return ok, err
+end
+
+local function resolveParent(project, parentId)
+    if parentId == nil or parentId == "" or parentId == "Project" or parentId == "Workspace" then
+        return ensureProjectBuildRoot(project)
+    end
+    if parentId == "Lighting" then return Lighting end
+    return findAiObject(parentId) or ensureProjectBuildRoot(project)
+end
+
+local function applyOperations(project, operations)
+    if type(operations) ~= "table" then return 0, {"No build operations were returned"} end
+    local applied, errors = 0, {}
+    for index, operation in ipairs(operations) do
+        local ok, err = pcall(function()
+            if type(operation) ~= "table" then error("Operation must be an object") end
+            local action = operation.action or "create"
+            local objectId = tostring(operation.id or "")
+            if objectId == "" then error("Operation " .. index .. " is missing an id") end
+            if action == "delete" then
+                local existing = findAiObject(objectId)
+                if existing then existing:Destroy(); applied = applied + 1 end
+                return
+            end
+
+            local className = operation.class
+            if action == "create" then
+                if not allowedClasses[className] then error("Blocked class: " .. tostring(className)) end
+                local object = findAiObject(objectId)
+                if object then object:Destroy() end
+                object = Instance.new(className)
+                object:SetAttribute(OBJECT_ID_ATTRIBUTE, objectId)
+                object.Parent = resolveParent(project, operation.parent)
+                for property, value in pairs(operation.properties or {}) do
+                    local propertyOk, propertyError = assignProperty(object, className, property, value)
+                    if not propertyOk then error(tostring(propertyError)) end
+                end
+                applied = applied + 1
+            elseif action == "update" then
+                local object = findAiObject(objectId)
+                if not object then error("Cannot update missing object id: " .. objectId) end
+                className = object.ClassName
+                for property, value in pairs(operation.properties or {}) do
+                    local propertyOk, propertyError = assignProperty(object, className, property, value)
+                    if not propertyOk then error(tostring(propertyError)) end
+                end
+                if operation.parent then object.Parent = resolveParent(project, operation.parent) end
+                applied = applied + 1
+            else
+                error("Unknown operation: " .. tostring(action))
+            end
+        end)
+        if not ok then table.insert(errors, "Step " .. index .. ": " .. tostring(err)) end
+    end
+    return applied, errors
+end
+
+local function makeSystemPrompt(project)
+    local memoryText = table.concat(project.memory or {}, "\n- ")
+    return [[You are NOVA, an expert Roblox game-building agent for a mobile-friendly Studio Lite workflow.
+Work like a skilled human game designer and Roblox Luau developer: use intentional layouts, coherent art direction, readable scale, varied silhouettes, polish, and specific details. Avoid generic copy-paste-looking builds. When asked to improve something, inspect the prior project context and make targeted improvements rather than starting over.
+
+Return ONLY one valid JSON object with this exact shape:
+{"reply":"A helpful natural-language explanation","operations":[{"action":"create|update|delete","id":"stable_unique_id","class":"Part|Model|Folder|PointLight|SpotLight|SurfaceLight|Attachment|Sound|Atmosphere|Sky","parent":"Project|an existing generated object id|Lighting","properties":{}}]}
+
+Rules:
+- Never return Markdown fences or text outside the JSON object.
+- Use only the listed classes and allow-listed properties.
+- Create operations need stable ids; reuse the same ids with action=update when improving existing objects.
+- Vector3 values must be arrays [x,y,z]. Color must be a hex string such as "#9B7CFF" or an RGB array [0,1,1].
+- Enum properties such as Material and Shape must be their exact enum item names as strings.
+- For Parts, set Size, Position, Anchored, CanCollide, Material, Color, and Transparency when useful.
+- Parent="Project" creates under this project's generated model. A parent can also be the id of a generated Model, Folder, or Part.
+- Use delete only for generated objects you previously created. Do not modify unrelated game objects.
+- You cannot run arbitrary scripts or publish the experience. For gameplay systems that need scripts, put complete Luau code in the reply field in a code block and explain where it belongs; do not put code in operations.
+- Be honest about features requiring scripts, marketplace assets, external research, or server setup.
+Project name: ]] .. tostring(project.name or "Untitled")
+        .. "\nProject description: " .. tostring(project.description or "")
+        .. "\nPersistent project notes:\n- " .. (memoryText ~= "" and memoryText or "None yet.")
+end
+
+local function extractAssistantContent(decoded)
+    if type(decoded) ~= "table" then return nil end
+    if type(decoded.reply) == "string" then return decoded.reply end
+    if type(decoded.choices) == "table" and decoded.choices[1] then
+        local message = decoded.choices[1].message
+        if message and type(message.content) == "string" then return message.content end
+    end
+    return nil
+end
+
+local function sendToAgent(project)
+    local requestFunction = getRequestFunction()
+    if not requestFunction then
+        return nil, "This executor does not expose an HTTP request function. Configure a compatible executor or a local proxy."
+    end
+    if settings.endpoint == "" or settings.model == "" then
+        return nil, "Open Settings and enter an AI endpoint URL and model name first. The script does not include a paid key or pretend to have unlimited AI."
+    end
+
+    local messages = {{ role = "system", content = makeSystemPrompt(project) }}
+    local chat = project.chat or {}
+    local first = math.max(1, #chat - 15)
+    for index = first, #chat do
+        local item = chat[index]
+        if item.role == "user" or item.role == "assistant" then
+            table.insert(messages, { role = item.role, content = item.content })
+        end
+    end
+
+    local headers = { ["Content-Type"] = "application/json" }
+    if settings.apiKey ~= "" then headers.Authorization = "Bearer " .. settings.apiKey end
+    local payload = { model = settings.model, messages = messages, temperature = 0.65 }
+    local ok, response = pcall(function()
+        return requestFunction({
+            Url = settings.endpoint,
+            Method = "POST",
+            Headers = headers,
+            Body = HttpService:JSONEncode(payload),
+        })
+    end)
+    if not ok then return nil, "HTTP request failed: " .. tostring(response) end
+    if type(response) ~= "table" then return nil, "The AI endpoint returned an unexpected response." end
+    local statusCode = tonumber(response.StatusCode or response.Status or 0) or 0
+    local body = response.Body or response.body
+    if type(body) ~= "string" then return nil, "The AI endpoint returned an empty response." end
+    if statusCode >= 400 then return nil, "AI provider error (" .. statusCode .. "): " .. string.sub(body, 1, 500) end
+
+    local decodeOk, decoded = pcall(function() return HttpService:JSONDecode(body) end)
+    if not decodeOk then return nil, "The endpoint did not return JSON: " .. string.sub(body, 1, 350) end
+    local content = extractAssistantContent(decoded)
+    if not content then return nil, "The response did not contain assistant content." end
+
+    -- Strip optional JSON code fences without embedding backtick characters in this file.
+    local fence = string.char(96) .. string.char(96) .. string.char(96)
+    content = string.gsub(content, "^%s*" .. fence .. "json%s*", "")
+    content = string.gsub(content, "^%s*" .. fence .. "%s*", "")
+    content = string.gsub(content, "%s*" .. fence .. "%s*$", "")
+    local contentOk, result = pcall(function() return HttpService:JSONDecode(content) end)
+    if not contentOk or type(result) ~= "table" then return { reply = content, operations = {} } end
+    return result
+end
+
+local function processUserMessage(text)
+    local project = getActiveProject()
+    if not project or requestBusy or text == "" then return end
+    project.chat = project.chat or {}
+    project.memory = project.memory or {}
+
+    local remember = string.match(text, "^%s*[Rr]emember:%s*(.+)$")
+    if remember then
+        rememberProjectNote(project, remember)
+        table.insert(project.chat, { role = "user", content = text, time = os.time() })
+        table.insert(project.chat, { role = "assistant", content = "Saved to this project's long-term notes. I will include it in future build requests.", time = os.time() })
+        saveProjects()
+        renderChat()
+        return
+    end
+
+    table.insert(project.chat, { role = "user", content = text, time = os.time() })
+    project.updatedAt = os.time()
+    saveProjects()
+    renderChat()
+
+    requestBusy = true
+    updateStatus("NOVA is planning…", palette.cyan)
+    task.spawn(function()
+        local result, err = sendToAgent(project)
+        local reply
+        if not result then
+            reply = "I couldn't reach the AI agent.\n\n" .. tostring(err)
+        else
+            reply = tostring(result.reply or "Plan received.")
+            local count, errors = applyOperations(project, result.operations or {})
+            if count > 0 then
+                reply = reply .. "\n\nApplied " .. count .. " build change(s) to this project's model in the current workspace."
+            end
+            if #errors > 0 then reply = reply .. "\n\nSome steps need attention:\n• " .. table.concat(errors, "\n• ") end
+        end
+
+        table.insert(project.chat, { role = "assistant", content = reply, time = os.time() })
+        project.updatedAt = os.time()
+        saveProjects()
+        lastAssistantReply = reply
+        requestBusy = false
+        renderChat()
+        updateStatus("Project memory saved • " .. storageMode, palette.green)
+    end)
+end
+
+-- Create the glass-style interface.
+local parentGui
+pcall(function()
+    parentGui = (type(gethui) == "function" and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
+    local old = parentGui:FindFirstChild("NovaDevStudioGui")
+    if old then old:Destroy() end
+    gui = Instance.new("ScreenGui")
+    gui.Name = "NovaDevStudioGui"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 9000
+    gui.Parent = parentGui
+end)
+if not gui then
+    warn("[NOVA] Could not create GUI. Run this in a LocalScript-compatible client session.")
+    return
+end
+
+local backdrop = Instance.new("Frame")
+backdrop.Size = UDim2.fromScale(1, 1)
+backdrop.BackgroundColor3 = palette.background
+backdrop.BackgroundTransparency = 0.16
+backdrop.Parent = gui
+local backdropGradient = Instance.new("UIGradient")
+backdropGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 14, 39)),
+    ColorSequenceKeypoint.new(0.55, Color3.fromRGB(12, 18, 31)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 14, 37)),
+})
+backdropGradient.Rotation = 25
+backdropGradient.Parent = backdrop
+
+panel = Instance.new("Frame")
+panel.AnchorPoint = Vector2.new(0.5, 0.5)
+panel.Position = UDim2.fromScale(0.5, 0.5)
+panel.Size = UDim2.new(0.94, 0, 0.9, 0)
+panel.BackgroundColor3 = palette.panel
+panel.BackgroundTransparency = 0.08
+panel.Parent = backdrop
+addCorner(panel, 20)
+addStroke(panel, palette.violet, 0.32, 1.5)
+local sizeConstraint = Instance.new("UISizeConstraint")
+sizeConstraint.MaxSize = Vector2.new(980, 760)
+sizeConstraint.MinSize = Vector2.new(300, 300)
+sizeConstraint.Parent = panel
+
+local topbar = Instance.new("Frame")
+topbar.Size = UDim2.new(1, 0, 0, 54)
+topbar.BackgroundColor3 = Color3.fromRGB(34, 28, 58)
+topbar.BackgroundTransparency = 0.18
+topbar.Parent = panel
+addCorner(topbar, 18)
+
+local title = makeText(topbar, APP_NAME, 16, palette.text, Enum.Font.GothamBold)
+title.Position = UDim2.fromOffset(18, 0)
+title.Size = UDim2.new(0.55, 0, 1, 0)
+local version = makeText(topbar, "v" .. VERSION, 11, palette.muted)
+version.Position = UDim2.new(0.55, 0, 0, 0)
+version.Size = UDim2.fromOffset(60, 54)
+
+statusLabel = makeText(topbar, storageMode, 10, palette.muted)
+statusLabel.TextXAlignment = Enum.TextXAlignment.Right
+statusLabel.Position = UDim2.new(0.57, 0, 0, 0)
+statusLabel.Size = UDim2.new(0.32, -96, 1, 0)
+
+local minimizeButton = makeButton(topbar, "—", UDim2.fromOffset(36, 32), UDim2.new(1, -86, 0.5, -16), false)
+local closeButton = makeButton(topbar, "×", UDim2.fromOffset(36, 32), UDim2.new(1, -44, 0.5, -16), false)
+closeButton.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+local minimized = false
+minimizeButton.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    if minimized then
+        hubView.Visible = false
+        editorView.Visible = false
+        panel.Size = UDim2.new(0.94, 0, 0, 54)
+    else
+        panel.Size = UDim2.new(0.94, 0, 0.9, 0)
+        if activeProjectId then editorView.Visible = true else hubView.Visible = true end
+    end
+end)
+
+hubView = Instance.new("Frame")
+hubView.BackgroundTransparency = 1
+hubView.Position = UDim2.fromOffset(16, 66)
+hubView.Size = UDim2.new(1, -32, 1, -82)
+hubView.Parent = panel
+
+local welcome = makeText(hubView, "Your next Roblox game starts here.", 23, palette.text, Enum.Font.GothamBold)
+welcome.Position = UDim2.fromOffset(8, 4)
+welcome.Size = UDim2.new(1, -16, 0, 34)
+local subtitle = makeText(hubView, "Create a project, keep its memory, and build it step by step with NOVA.", 12, palette.muted)
+subtitle.Position = UDim2.fromOffset(8, 39)
+subtitle.Size = UDim2.new(1, -16, 0, 26)
+
+local createButton = makeButton(hubView, "+  CREATE PROJECT", UDim2.new(0.49, -8, 0, 44), UDim2.new(0, 6, 0, 78), true)
+local refreshButton = makeButton(hubView, "↻  REFRESH", UDim2.new(0.49, -8, 0, 44), UDim2.new(0.51, 2, 0, 78), false)
+local projectsHeading = makeText(hubView, "YOUR PROJECTS", 12, palette.cyan, Enum.Font.GothamBold)
+projectsHeading.Position = UDim2.fromOffset(8, 137)
+projectsHeading.Size = UDim2.new(1, -16, 0, 22)
+
+projectList = Instance.new("ScrollingFrame")
+projectList.Position = UDim2.fromOffset(4, 165)
+projectList.Size = UDim2.new(1, -8, 1, -169)
+projectList.BackgroundTransparency = 1
+projectList.BorderSizePixel = 0
+projectList.ScrollBarThickness = 3
+projectList.ScrollBarImageColor3 = palette.violet
+projectList.CanvasSize = UDim2.new()
+projectList.Parent = hubView
+local projectLayout = Instance.new("UIListLayout")
+projectLayout.Padding = UDim.new(0, 10)
+projectLayout.Parent = projectList
+projectLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    projectList.CanvasSize = UDim2.new(0, 0, 0, projectLayout.AbsoluteContentSize.Y + 8)
+end)
+
+editorView = Instance.new("Frame")
+editorView.BackgroundTransparency = 1
+editorView.Position = UDim2.fromOffset(12, 62)
+editorView.Size = UDim2.new(1, -24, 1, -74)
+editorView.Visible = false
+editorView.Parent = panel
+
+local backButton = makeButton(editorView, "←", UDim2.fromOffset(42, 36), UDim2.fromOffset(2, 2), false)
+backButton.MouseButton1Click:Connect(showHub)
+local projectTitle = makeText(editorView, "Project", 17, palette.text, Enum.Font.GothamBold)
+projectTitle.Name = "ProjectTitle"
+projectTitle.Position = UDim2.fromOffset(54, 2)
+projectTitle.Size = UDim2.new(1, -160, 0, 36)
+local settingsButton = makeButton(editorView, "⚙", UDim2.fromOffset(44, 36), UDim2.new(1, -48, 0, 2), false)
+
+local chatHint = makeText(editorView, "Ask for a build, then say “make it better” to iterate on the same project.", 11, palette.muted)
+chatHint.Position = UDim2.fromOffset(4, 42)
+chatHint.Size = UDim2.new(1, -8, 0, 25)
+
+chatList = Instance.new("ScrollingFrame")
+chatList.Position = UDim2.fromOffset(2, 72)
+chatList.Size = UDim2.new(1, -4, 1, -138)
+chatList.BackgroundTransparency = 1
+chatList.BorderSizePixel = 0
+chatList.ScrollBarThickness = 3
+chatList.ScrollBarImageColor3 = palette.violet
+chatList.CanvasSize = UDim2.new()
+chatList.Parent = editorView
+local chatLayout = Instance.new("UIListLayout")
+chatLayout.Padding = UDim.new(0, 9)
+chatLayout.Parent = chatList
+
+local copyButton = makeButton(editorView, "COPY LAST REPLY", UDim2.fromOffset(140, 32), UDim2.new(0, 2, 1, -38), false)
+copyButton.MouseButton1Click:Connect(function()
+    local clipboard = setclipboard or toclipboard
+    if type(clipboard) == "function" and lastAssistantReply ~= "" then
+        local ok = pcall(clipboard, lastAssistantReply)
+        updateStatus(ok and "Copied last reply" or "Clipboard unavailable", ok and palette.green or palette.red)
+    else
+        updateStatus("Clipboard API unavailable", palette.red)
+    end
+end)
+
+chatInput = makeInput(editorView, "Describe what to build or improve…", UDim2.new(1, -238, 0, 40), UDim2.new(0, 148, 1, -42), false)
+local sendButton = makeButton(editorView, "SEND  ↑", UDim2.fromOffset(80, 40), UDim2.new(1, -84, 1, -42), true)
+local function sendCurrentMessage()
+    local text = string.gsub(chatInput.Text or "", "^%s*(.-)%s*$", "%1")
+    if text == "" then return end
+    chatInput.Text = ""
+    processUserMessage(text)
+end
+sendButton.MouseButton1Click:Connect(sendCurrentMessage)
+chatInput.FocusLost:Connect(function(enterPressed)
+    if enterPressed then sendCurrentMessage() end
+end)
+
+projectModal, projectCard = createOverlay(panel, "Create a new project", 330)
+projectCard.Size = UDim2.new(0.88, 0, 0, 330)
+local nameLabel = makeText(projectCard, "PROJECT NAME", 11, palette.cyan, Enum.Font.GothamBold)
+nameLabel.Position = UDim2.fromOffset(20, 55)
+nameLabel.Size = UDim2.new(1, -40, 0, 20)
+projectNameInput = makeInput(projectCard, "e.g. Crystal Valley RPG", UDim2.new(1, -40, 0, 42), UDim2.fromOffset(20, 79), false)
+local descriptionLabel = makeText(projectCard, "WHAT ARE WE BUILDING?", 11, palette.cyan, Enum.Font.GothamBold)
+descriptionLabel.Position = UDim2.fromOffset(20, 129)
+descriptionLabel.Size = UDim2.new(1, -40, 0, 20)
+projectDescriptionInput = makeInput(projectCard, "Describe the game idea, style, gameplay, and goals…", UDim2.new(1, -40, 0, 92), UDim2.fromOffset(20, 153), true)
+local cancelProjectButton = makeButton(projectCard, "CANCEL", UDim2.new(0.46, -5, 0, 42), UDim2.new(0, 20, 1, -58), false)
+local saveProjectButton = makeButton(projectCard, "SAVE PROJECT", UDim2.new(0.54, -25, 0, 42), UDim2.new(0.46, 5, 1, -58), true)
+
+createButton.MouseButton1Click:Connect(function()
+    projectNameInput.Text = ""
+    projectDescriptionInput.Text = ""
+    projectModal.Visible = true
+end)
+refreshButton.MouseButton1Click:Connect(refreshProjectList)
+cancelProjectButton.MouseButton1Click:Connect(function() projectModal.Visible = false end)
+saveProjectButton.MouseButton1Click:Connect(function()
+    local name = string.gsub(projectNameInput.Text or "", "^%s*(.-)%s*$", "%1")
+    local description = string.gsub(projectDescriptionInput.Text or "", "^%s*(.-)%s*$", "%1")
+    if name == "" or description == "" then
+        updateStatus("Enter a project name and description first.", palette.red)
+        return
+    end
+    projectModal.Visible = false
+    createProject(name, description)
+end)
+
+settingsModal, settingsCard = createOverlay(panel, "AI agent connection", 390)
+settingsCard.Size = UDim2.new(0.9, 0, 0, 390)
+local endpointLabel = makeText(settingsCard, "OPENAI-COMPATIBLE CHAT COMPLETIONS URL", 10, palette.cyan, Enum.Font.GothamBold)
+endpointLabel.Position = UDim2.fromOffset(18, 54)
+endpointLabel.Size = UDim2.new(1, -36, 0, 20)
+endpointInput = makeInput(settingsCard, "https://your-provider.example/v1/chat/completions", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 77), false)
+local modelLabel = makeText(settingsCard, "MODEL", 10, palette.cyan, Enum.Font.GothamBold)
+modelLabel.Position = UDim2.fromOffset(18, 124)
+modelLabel.Size = UDim2.new(1, -36, 0, 20)
+modelInput = makeInput(settingsCard, "Provider model name", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 147), false)
+local keyLabel = makeText(settingsCard, "API KEY (OPTIONAL FOR YOUR OWN PROXY)", 10, palette.cyan, Enum.Font.GothamBold)
+keyLabel.Position = UDim2.fromOffset(18, 194)
+keyLabel.Size = UDim2.new(1, -36, 0, 20)
+apiKeyInput = makeInput(settingsCard, "Paste your provider key", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 217), false)
+local settingsNote = makeText(settingsCard, "Keys are stored in your executor's local data file, not in this GitHub repository. Never share this file.", 10, palette.muted)
+settingsNote.Position = UDim2.fromOffset(18, 263)
+settingsNote.Size = UDim2.new(1, -36, 0, 40)
+settingsNote.TextWrapped = true
+local cancelSettingsButton = makeButton(settingsCard, "CANCEL", UDim2.new(0.46, -5, 0, 40), UDim2.new(0, 18, 1, -54), false)
+local saveSettingsButton = makeButton(settingsCard, "SAVE SETTINGS", UDim2.new(0.54, -22, 0, 40), UDim2.new(0.46, 4, 1, -54), true)
+
+settingsButton.MouseButton1Click:Connect(function()
+    endpointInput.Text = settings.endpoint
+    modelInput.Text = settings.model
+    apiKeyInput.Text = settings.apiKey
+    settingsModal.Visible = true
+end)
+cancelSettingsButton.MouseButton1Click:Connect(function() settingsModal.Visible = false end)
+saveSettingsButton.MouseButton1Click:Connect(function()
+    settings.endpoint = string.gsub(endpointInput.Text or "", "^%s*(.-)%s*$", "%1")
+    settings.model = string.gsub(modelInput.Text or "", "^%s*(.-)%s*$", "%1")
+    settings.apiKey = apiKeyInput.Text or ""
+    saveSettings()
+    settingsModal.Visible = false
+    updateStatus("AI settings saved • " .. storageMode, palette.green)
+end)
+
+-- Touch-friendly dragging.
+local dragging, dragStart, startPosition = false, nil, nil
+topbar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPosition = panel.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+topbar.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        panel.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+    end
+end)
+
+showHub()
+print("[NOVA] Dev Studio GUI v" .. VERSION .. " loaded. Storage: " .. storageMode)
