@@ -2,7 +2,7 @@
 
 NOVA is a mobile-friendly Roblox game-building assistant prototype with a translucent violet/cyan interface, per-project memory, a separate AI agent backend, and an optional phone-browser 3D viewer and desktop Blender companion.
 
-## Current version: 0.5.0
+## Current version: 0.5.1
 
 ### Roblox client
 
@@ -24,7 +24,7 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 - Open `https://YOUR-SERVICE.onrender.com/mobile` in your phone browser after deploying the backend.
 - Enter the same backend URL and `NOVA_API_KEY` used in the Roblox GUI. The browser viewer keeps the key in page memory only; it does not save it to browser storage.
 - Connect, refresh projects, and load a synced scene. Drag to rotate and pinch to zoom.
-- Export a basic GLB model or download the NOVA scene JSON backup. GLB import into Roblox Studio still requires a supported desktop Studio workflow.
+- Export a basic GLB model or download the NOVA scene JSON backup. Use **OPEN LOCAL JSON BACKUP** to preview a saved `.nova-scene.json` file from your phone, even when the backend is unavailable. GLB import into Roblox Studio still requires a supported desktop Studio workflow.
 
 ### Desktop Blender companion
 
