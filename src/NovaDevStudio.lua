@@ -1,11 +1,11 @@
 --[[
   Roblox Dev GUI Studio Lite - NOVA
-  Version: 0.4.0
+  Version: 0.5.0
   Run in your own Roblox Studio Lite editing session with a compatible executor.
   Only safe, allow-listed Instance operations are applied. AI-generated Lua is
   never automatically executed.
 ]]
-local VERSION = "0.4.0"
+local VERSION = "0.5.0"
 local APP_NAME = "NOVA • DEV STUDIO"
 local DATA_DIR = "RobloxDevGuiStudioLite"
 local PROJECTS_FILE = DATA_DIR .. "/projects.json"
@@ -795,9 +795,9 @@ local function processUserMessage(text)
         if settings.blenderSync and result then
             local synced, syncResult = syncProjectWithBlender(project)
             if synced then
-                updateStatus("Blender snapshot synced • " .. tostring(syncResult.objectCount or 0) .. " objects", palette.green)
+                updateStatus("3D scene synced • " .. tostring(syncResult.objectCount or 0) .. " objects", palette.green)
             else
-                updateStatus("Blender sync: " .. tostring(syncResult), palette.red)
+                updateStatus("3D sync: " .. tostring(syncResult), palette.red)
             end
         end
         lastAssistantReply = reply
@@ -1031,15 +1031,15 @@ local keyLabel = makeText(settingsCard, "NOVA SERVER ACCESS KEY (NOT THE AI PROV
 keyLabel.Position = UDim2.fromOffset(18, 194)
 keyLabel.Size = UDim2.new(1, -36, 0, 20)
 apiKeyInput = makeInput(settingsCard, "Paste NOVA_API_KEY from your backend settings", UDim2.new(1, -36, 0, 40), UDim2.fromOffset(18, 217), false)
-local settingsNote = makeText(settingsCard, "Your AI provider key stays on the backend. Blender Sync sends generated scene data to your NOVA backend when enabled.", 10, palette.muted)
+local settingsNote = makeText(settingsCard, "Your AI provider key stays on the backend. 3D Sync sends generated scene data to NOVA so you can preview it in your phone browser or desktop Blender.", 10, palette.muted)
 settingsNote.Position = UDim2.fromOffset(18, 263)
 settingsNote.Size = UDim2.new(1, -36, 0, 36)
 settingsNote.TextWrapped = true
 local testConnectionButton = makeButton(settingsCard, "TEST BACKEND", UDim2.fromOffset(126, 28), UDim2.new(0, 18, 1, -86), false)
-blenderSyncButton = makeButton(settingsCard, "BLENDER SYNC: OFF", UDim2.fromOffset(150, 28), UDim2.new(0, 158, 1, -86), false)
+blenderSyncButton = makeButton(settingsCard, "3D SYNC: OFF", UDim2.fromOffset(150, 28), UDim2.new(0, 158, 1, -86), false)
 blenderSyncButton.MouseButton1Click:Connect(function()
     blenderSyncDraft = not blenderSyncDraft
-    blenderSyncButton.Text = blenderSyncDraft and "BLENDER SYNC: ON" or "BLENDER SYNC: OFF"
+    blenderSyncButton.Text = blenderSyncDraft and "3D SYNC: ON" or "3D SYNC: OFF"
 end)
 local cancelSettingsButton = makeButton(settingsCard, "CANCEL", UDim2.new(0.46, -5, 0, 40), UDim2.new(0, 18, 1, -54), false)
 local saveSettingsButton = makeButton(settingsCard, "SAVE SETTINGS", UDim2.new(0.54, -22, 0, 40), UDim2.new(0.46, 4, 1, -54), true)
@@ -1090,7 +1090,7 @@ settingsButton.MouseButton1Click:Connect(function()
     modelInput.Text = settings.model
     apiKeyInput.Text = settings.apiKey
     blenderSyncDraft = settings.blenderSync == true
-    blenderSyncButton.Text = blenderSyncDraft and "BLENDER SYNC: ON" or "BLENDER SYNC: OFF"
+    blenderSyncButton.Text = blenderSyncDraft and "3D SYNC: ON" or "3D SYNC: OFF"
     settingsModal.Visible = true
 end)
 cancelSettingsButton.MouseButton1Click:Connect(function() settingsModal.Visible = false end)
@@ -1106,9 +1106,9 @@ saveSettingsButton.MouseButton1Click:Connect(function()
         task.spawn(function()
             local synced, result = syncProjectWithBlender(getActiveProject())
             if synced then
-                updateStatus("Blender snapshot synced • " .. tostring(result.objectCount or 0) .. " objects", palette.green)
+                updateStatus("3D scene synced • " .. tostring(result.objectCount or 0) .. " objects", palette.green)
             else
-                updateStatus("Blender sync: " .. tostring(result), palette.red)
+                updateStatus("3D sync: " .. tostring(result), palette.red)
             end
         end)
     end
