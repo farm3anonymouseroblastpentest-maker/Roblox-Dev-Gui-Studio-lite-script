@@ -16,6 +16,10 @@ The Roblox client expects the assistant message content to be a single JSON obje
 
     {
       "reply": "I created a village center and four distinct buildings.",
+      "memory": [
+        "The game uses a warm medieval fantasy art direction.",
+        "The central village square is the main navigation landmark."
+      ],
       "operations": [
         {
           "action": "create",
@@ -34,6 +38,12 @@ The Roblox client expects the assistant message content to be a single JSON obje
         }
       ]
     }
+
+## Automatic project memory
+
+The agent can return a `memory` array containing up to five concise, durable facts from the current turn. The Roblox client deduplicates these notes, saves them with the current project, and includes them in later system prompts. Useful notes include gameplay rules, agreed names, art direction, important dimensions, and decisions that should survive a long conversation. The user can still add manual notes with `Remember: ...`.
+
+The full local chat remains stored separately. Only the latest 16 chat messages are sent per request; project notes provide a compact carry-over of earlier decisions.
 
 ## Search tools
 
