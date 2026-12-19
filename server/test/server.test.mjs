@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTools, resolveModel, handler, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages } from '../src/server.mjs';
+import { buildTools, resolveModel, handler, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages, validateBlenderSnapshot } from '../src/server.mjs';
 
 function captureResponse() {
   return {
@@ -219,4 +219,69 @@ test('backend AI_MODEL environment setting takes precedence over client hint', (
     if (oldModel === undefined) delete process.env.AI_MODEL;
     else process.env.AI_MODEL = oldModel;
   }
+});
+
+test('Blender snapshot validation accepts a Roblox project scene', () => {
+  const snapshot = validateBlenderSnapshot({
+    projectId: 'a1b2c3-d4e5',
+    name: 'Fantasy Village',
+    description: 'A stylized RPG village.',
+    objects: [
+      {
+        id: 'village_ground',
+        class: 'Part',
+        parent: 'Project',
+        properties: {
+          Name: 'Village Ground',
+          Size: [200, 2, 200],
+          Position: [0, -1, 0],
+          Material: 'Grass',
+          Color: '#477A4A',
+        },
+      },
+      {
+        id: 'village_roof',
+        class: 'WedgePart',
+        parent: 'village_house',
+        properties: { Name: 'Roof', Size: [12, 4, 10] },
+      },
+    ],
+  });
+  assert.equal(snapshot.projectId, 'a1b2c3-d4e5');
+  assert.equal(snapshot.objectCount, 2);
+  assert.equal(snapshot.formatVersion, 1);
+  assert.equal(snapshot.objects[1].parent, 'village_house');
+});
+
+test('Blender snapshot validation rejects unsafe IDs, unknown classes and duplicate objects', () => {
+  assert.throws(
+    () => validateBlenderSnapshot({ projectId: '../escape', objects: [] }),
+    /projectId/
+  );
+  assert.throws(
+    () => validateBlenderSnapshot({ projectId: 'safe-project', objects: [{ id: 'one', class: 'Script' }] }),
+    /unsupported class/
+  );
+  assert.throws(
+    () => validateBlenderSnapshot({
+      projectId: 'safe-project',
+      objects: [
+        { id: 'same', class: 'Part' },
+        { id: 'same', class: 'Part' },
+      ],
+    }),
+    /duplicate id/
+  );
+});
+
+test('Blender snapshots enforce the 1,200 object safety cap', () => {
+  const objects = Array.from({ length: 1201 }, (_, index) => ({
+    id: 'part_' + index,
+    class: 'Part',
+    properties: {},
+  }));
+  assert.throws(
+    () => validateBlenderSnapshot({ projectId: 'large-project', objects }),
+    /1,200 objects/
+  );
 });
