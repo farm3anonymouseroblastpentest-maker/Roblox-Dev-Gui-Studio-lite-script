@@ -92,7 +92,7 @@ async function fetchJson(url, options = {}, timeoutMs = 20_000) {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       Accept: 'application/json',
-      'User-Agent': 'NOVA-Dev-Studio/0.2',
+      'User-Agent': 'NOVA-Dev-Studio/0.3',
       ...(options.headers || {}),
     },
   });
@@ -428,7 +428,7 @@ async function handler(req, res) {
     return json(res, 200, {
       ok: true,
       name: 'NOVA Agent',
-      version: '0.2.0',
+      version: '0.3.0',
       aiConfigured: Boolean(process.env.AI_API_KEY),
     recommendedProvider: 'Gemini API OpenAI compatibility',
     defaultModel: process.env.AI_MODEL || DEFAULT_AI_MODEL,
