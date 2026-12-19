@@ -120,7 +120,8 @@
       const raw = String(value || '').trim().replace(/\/+$/, '');
       if (!raw) return location.origin;
       const parsed = new URL(raw, location.origin);
-      if (!['http:','https:'].includes(parsed.protocol)) throw new Error('Backend URL must begin with http:// or https://.');
+      const localHost = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+      if (parsed.protocol !== 'https:' && !(localHost && parsed.protocol === 'http:')) throw new Error('Use an HTTPS backend URL so your NOVA access key is protected in transit.');
       return parsed.origin + parsed.pathname.replace(/\/+$/, '').replace(/\/(v1\/chat\/completions|api\/chat)$/,'');
     }
     async function api(route, options={}) {
