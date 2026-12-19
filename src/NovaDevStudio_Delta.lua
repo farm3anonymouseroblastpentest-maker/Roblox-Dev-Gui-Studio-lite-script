@@ -213,6 +213,8 @@ local function updateStatus(message, color)
     end
 end
 
+local restoreProjectBuild
+
 local function refreshProjectList()
     if not projectList then return end
     for _, child in ipairs(projectList:GetChildren()) do
@@ -245,7 +247,16 @@ local function refreshProjectList()
             local openButton = makeButton(card, "OPEN  →", UDim2.fromOffset(104, 38), UDim2.new(1, -116, 0.5, -19), true)
             openButton.MouseButton1Click:Connect(function()
                 activeProjectId = id
+                local restored, restoreMessage = true, "Build loaded."
+                if restoreProjectBuild then
+                    restored, restoreMessage = restoreProjectBuild(project)
+                end
                 showEditor()
+                if restored then
+                    updateStatus(restoreMessage, palette.green)
+                else
+                    updateStatus(restoreMessage, palette.red)
+                end
             end)
         end
     end
@@ -719,6 +730,75 @@ local function applyOperations(project, operations)
         if not ok then table.insert(errors, "Step " .. index .. ": " .. tostring(err)) end
     end
     return applied, errors
+end 
+
+-- Recreate this project's saved generated objects when the user opens it.
+-- Existing live objects are kept; only missing stable IDs are restored.
+restoreProjectBuild = function(project)
+    if not project then return false, "Cannot load build: project is missing." end
+    project.buildObjects = project.buildObjects or {}
+    local total = 0
+    for _ in pairs(project.buildObjects) do total = total + 1 end
+    if total == 0 then
+        local live = refreshProjectSceneSnapshot(project)
+        if live > 0 then
+            saveProjects()
+            return true, "Loaded " .. live .. " existing build object(s)."
+        end
+        return true, "Project opened. No saved 3D build yet."
+    end
+
+    ensureProjectBuildRoot(project)
+    local pending = {}
+    for id, item in pairs(project.buildObjects) do
+        if type(item) == "table" and type(id) == "string" and id ~= "" then
+            if not findAiObject(id, project) then
+                table.insert(pending, {
+                    action = "create",
+                    id = id,
+                    class = item.class,
+                    parent = item.parent or "Project",
+                    properties = item.properties or {},
+                })
+            end
+        end
+    end
+
+    local restored, errors, passes = 0, {}, 0
+    while #pending > 0 and passes < total + 1 do
+        passes = passes + 1
+        local nextPending, madeProgress = {}, false
+        for _, operation in ipairs(pending) do
+            local parentId = operation.parent
+            local parentReady = parentId == nil or parentId == "" or parentId == "Project"
+                or parentId == "Workspace" or parentId == "Lighting"
+                or findAiObject(tostring(parentId), project) ~= nil
+            if parentReady then
+                local count, stepErrors = applyOperations(project, {operation})
+                if count > 0 then
+                    restored = restored + count
+                    madeProgress = true
+                else
+                    for _, message in ipairs(stepErrors) do table.insert(errors, message) end
+                end
+            else
+                table.insert(nextPending, operation)
+            end
+        end
+        pending = nextPending
+        if not madeProgress then break end
+    end
+
+    for _, operation in ipairs(pending) do
+        table.insert(errors, "Could not restore " .. tostring(operation.id) .. ": missing parent " .. tostring(operation.parent))
+    end
+
+    local liveCount = refreshProjectSceneSnapshot(project)
+    saveProjects()
+    if #errors > 0 then
+        return false, "Restored " .. restored .. " object(s); " .. #errors .. " issue(s). " .. table.concat(errors, " | ")
+    end
+    return true, "Loaded " .. liveCount .. " build object(s) (" .. restored .. " recreated)."
 end
 
 local function buildSpatialLayoutSummary(project)
