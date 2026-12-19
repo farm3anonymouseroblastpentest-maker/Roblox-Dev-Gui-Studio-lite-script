@@ -39,6 +39,10 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 
 The repository contains no real API keys. Never commit provider keys, Roblox keys, or the backend access key.
 
+## Recommended free-tier AI starting point
+
+The backend is preconfigured to use Google's OpenAI-compatible Gemini endpoint and `gemini-3.5-flash-lite` when no provider override is set. Google currently lists free input/output token access for this model on eligible Free Tier projects. Availability and quotas are project-specific and not unlimited. Free-tier prompts may be used by Google to improve its products, so do not submit private credentials or sensitive code. See [the backend setup guide](docs/AGENT-BACKEND.md).
+
 ## Research integrations
 
 ### Web research
