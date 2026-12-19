@@ -51,7 +51,7 @@ The agent can request standard or deep context. Standard research requests up to
 
 Set `ROBLOX_API_KEY` to enable `creator_store_search`. The key should have the Roblox Open Cloud `creator-store-product:read` scope. This uses Roblox's official Toolbox Service endpoint:
 
-`POST https://apis.roblox.com/toolbox-service/v2/assets:search`
+`GET https://apis.roblox.com/toolbox-service/v2/assets:search` with query parameters such as `searchCategoryType`, `query`, `pageNumber` or `pageToken`, `maxPageSize`, and `searchView`.
 
 Supported categories exposed to NOVA: Model, Audio, Decal, Plugin, MeshPart, Video, and FontFamily. Search results include asset IDs and Creator Store links where the API returns enough information. The backend does not insert marketplace assets into the user's place. The developer must review the asset, creator, permissions, and purchase details before using it.
 
