@@ -288,6 +288,12 @@ def _apply_lighting_effect(scene, item):
         scene.world = scene.world or bpy.data.worlds.new("NOVA Sky")
         scene.world["nova_skybox"] = json.dumps(props, sort_keys=True)
 
+def _link_to_project_collection(obj, collection):
+    # Keep the synced scene self-contained so re-syncing can replace it cleanly.
+    for existing in list(obj.users_collection):
+        existing.objects.unlink(obj)
+    collection.objects.link(obj)
+
 def _remove_old_collection(name):
     collection = bpy.data.collections.get(name)
     if collection is None:
@@ -374,7 +380,7 @@ def _build_snapshot(snapshot):
             obj["nova_object_id"] = object_id
             obj["nova_project_id"] = str(snapshot.get("projectId", ""))
             obj["nova_class"] = class_name
-            collection.objects.link(obj)
+            _link_to_project_collection(obj, collection)
             object_by_id[object_id] = obj
 
     # Restore hierarchy after object creation while preserving world-space transforms.
