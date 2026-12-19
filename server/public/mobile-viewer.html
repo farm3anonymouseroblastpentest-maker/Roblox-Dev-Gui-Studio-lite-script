@@ -275,7 +275,7 @@
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x0b1020);
       camera = new THREE.PerspectiveCamera(48,1,0.05,100000);
-      renderer = new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});
+      renderer = new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power',preserveDrawingBuffer:true});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.5));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       viewport.insertBefore(renderer.domElement,viewerMessage);
