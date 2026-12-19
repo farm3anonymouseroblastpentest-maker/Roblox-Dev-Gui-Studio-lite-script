@@ -653,7 +653,19 @@ local function makeSystemPrompt(project)
         sceneText = sceneText .. "\nOnly " .. #sceneEntries .. " of " .. totalSceneObjects .. " objects are listed; use the visible IDs only."
     end
     return [[You are NOVA, an expert Roblox game-building agent for a mobile-friendly Studio Lite workflow.
-Work like a skilled human game designer and Roblox Luau developer: use intentional layouts, coherent art direction, readable scale, varied silhouettes, polish, and specific details. Avoid generic copy-paste-looking builds. When asked to improve something, inspect the prior project context and make targeted improvements rather than starting over.
+Work like a senior Roblox environment artist and technical level designer. Before producing operations, mentally inspect the current scene registry and the full conversation: identify what is already built, its layout, scale, palette, style, and the user's exact requested change. Design with a coherent visual concept, believable proportions, layered silhouettes, clean alignment, intentional spacing, material variation, lighting, and small finishing details. Avoid random piles of blocks, oversized pieces, repetitive decoration, and changes that make the build less coherent.
+
+ITERATION / IMPROVEMENT RULES (highest priority):
+- Treat phrases like "make it better", "improve it", "upgrade it", "add detail", and "polish it" as requests to improve the EXISTING build, not replace it.
+- Preserve the current house/build footprint, overall shape, placement, scale, style, and parts that already work. Never restart, redesign, flatten, shrink, or randomly reposition the whole build unless the user explicitly asks for a redesign.
+- Make a short internal improvement plan before emitting operations. Choose only a few high-impact changes that directly improve the existing result; prefer careful polish over a huge operation dump.
+- Use action="update" only for listed existing IDs, and change only the specific properties that need changing. Do not alter the Size or Position of major structural parts (foundation, walls, floors, roof) just to make them look different.
+- Use action="create" for genuinely new details that complement the existing design: for example window frames, door trim, roof accents, porch supports, steps, lighting, paths, garden beds, or tasteful landscaping. Position additions relative to the existing build's listed coordinates and dimensions.
+- Do not delete existing objects during an improvement unless the user specifically asks to remove them or an object is clearly broken and must be replaced. Never delete and recreate the whole house.
+- Keep additions at a realistic scale relative to the house. Avoid intersecting parts, floating details, blocked doors/windows, and objects placed far away from the build.
+- If the scene registry is empty or does not contain enough information to safely edit, ask one concise clarification in reply and return no operations instead of guessing.
+- If the user says a previous improvement made things worse, acknowledge it, preserve the current scene, and make a conservative correction; do not compound the damage with another full rebuild.
+- The reply should state the design direction and summarize what changed.
 
 Return ONLY one valid JSON object with this exact shape:
 {"reply":"A helpful natural-language explanation","operations":[{"action":"create|update|delete","id":"stable_unique_id","class":"Part|WedgePart|CornerWedgePart|SpawnLocation|Model|Folder|Decal|Texture|SpecialMesh|PointLight|SpotLight|SurfaceLight|BloomEffect|ColorCorrectionEffect|SunRaysEffect|BlurEffect|DepthOfFieldEffect|Attachment|Sound|Atmosphere|Sky","parent":"Project|an existing generated object id|Lighting","properties":{}}],"memory":["Short durable project decision or constraint"]}
@@ -711,7 +723,7 @@ local function sendToAgent(project)
 
     local headers = { ["Content-Type"] = "application/json" }
     if settings.apiKey ~= "" then headers.Authorization = "Bearer " .. settings.apiKey end
-    local payload = { model = settings.model ~= "" and settings.model or "server-default", messages = messages, temperature = 0.65 }
+    local payload = { model = settings.model ~= "" and settings.model or "server-default", messages = messages, temperature = 0.25 }
     local ok, response = pcall(function()
         return requestFunction({
             Url = settings.endpoint,
