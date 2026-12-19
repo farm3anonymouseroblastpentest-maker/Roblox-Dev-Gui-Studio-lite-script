@@ -64,9 +64,9 @@ The model must cite source URLs and must not claim that an asset was inserted un
 
 ## Allowed classes
 
-Part, WedgePart, CornerWedgePart, SpawnLocation, Model, Folder, Decal, Texture, SpecialMesh, PointLight, SpotLight, SurfaceLight, Attachment, Sound, Atmosphere, and Sky.
+Part, WedgePart, CornerWedgePart, SpawnLocation, Model, Folder, Decal, Texture, SpecialMesh, PointLight, SpotLight, SurfaceLight, BloomEffect, ColorCorrectionEffect, SunRaysEffect, BlurEffect, DepthOfFieldEffect, Attachment, Sound, Atmosphere, and Sky.
 
-Decal and Texture objects should be parented to generated BaseParts. Use their Color3 tint and Face properties. WedgePart and CornerWedgePart are useful for roof slopes and less box-like structures. SpecialMesh objects should be parented to generated BaseParts.
+Decal and Texture objects should be parented to generated BaseParts. Use their Color3 tint and Face properties. WedgePart and CornerWedgePart are useful for roof slopes and less box-like structures. SpecialMesh objects should be parented to generated BaseParts. Lighting effects should be parented to Lighting. Atmosphere.Offset is numeric; SpecialMesh.Offset is a Vector3.
 
 ## Important boundaries
 
