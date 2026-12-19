@@ -712,12 +712,9 @@ local function applyOperations(project, operations)
                     local propertyOk, propertyError = assignProperty(object, className, property, value)
                     if not propertyOk then error(tostring(propertyError)) end
                 end
-                -- NOVA creates persistent environment builds, not loose physics debris.
-                -- Anchor BaseParts by default; an explicit Anchored=false remains available
-                -- only for intentionally moving gameplay objects.
-                if object:IsA("BasePart") and (operation.properties or {}).Anchored == nil then
-                    object.Anchored = true
-                end
+                -- NOVA's generated environment geometry must remain stable in Play mode.
+                -- Force anchoring so a model response cannot accidentally create falling parts.
+                if object:IsA("BasePart") then object.Anchored = true end
                 applied = applied + 1
             elseif action == "update" then
                 local object = findAiObject(objectId, project)
@@ -727,9 +724,7 @@ local function applyOperations(project, operations)
                     local propertyOk, propertyError = assignProperty(object, className, property, value)
                     if not propertyOk then error(tostring(propertyError)) end
                 end
-                if object:IsA("BasePart") and (operation.properties or {}).Anchored == nil then
-                    object.Anchored = true
-                end
+                if object:IsA("BasePart") then object.Anchored = true end
                 if operation.parent then object.Parent = resolveParent(project, operation.parent) end
                 applied = applied + 1
             else
