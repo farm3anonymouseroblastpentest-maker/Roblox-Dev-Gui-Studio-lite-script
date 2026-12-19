@@ -1,7 +1,7 @@
 bl_info = {
     "name": "NOVA Blender Bridge",
     "author": "NOVA Dev Studio contributors",
-    "version": (0, 1, 0),
+    "version": (0, 1, 1),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > NOVA",
     "description": "Fetch NOVA Roblox project scenes, edit them in Blender, and export GLB for Roblox Studio",
