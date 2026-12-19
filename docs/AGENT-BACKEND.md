@@ -4,16 +4,19 @@ The backend keeps AI-provider and search credentials off the public Roblox Lua c
 
 ## Deploy on Render
 
-1. Push this repository to GitHub (already done).
-2. In Render, create a new Web Service and connect this GitHub repository.
-3. Set the **Root Directory** to `server`.
-4. Set the build command to `npm install` (there are no external dependencies).
-5. Set the start command to `npm start`.
-6. Add the environment variables from [server/.env.example](../server/.env.example).
-7. Deploy and open `https://YOUR-SERVICE.onrender.com/health`.
-8. Copy the configured `NOVA_API_KEY` into the Roblox GUI and the Blender add-on.
+A Render Blueprint is included at the repository root as `render.yaml`. It configures a free Node web service in Singapore, uses the `server` folder as the service root, sets `/health` as its health check, generates a strong `NOVA_API_KEY`, and prompts for your private `AI_API_KEY`.
 
-Use a long random key for NOVA_API_KEY. In production, protected endpoints reject requests when that key is missing. Do not commit real keys to GitHub. Render and other hosts can have sleeping, bandwidth, execution, or usage limits on free tiers; check current host terms before relying on always-on operation.
+1. Sign in to Render in your phone browser and connect your GitHub account if you have not already.
+2. From the Render Dashboard, choose **New → Blueprint**.
+3. Select `farm3anonymouseroblastpentest-maker/Roblox-Dev-Gui-Studio-lite-script` and let Render read the repository's `render.yaml`.
+4. Enter your Google AI Studio API key when prompted for `AI_API_KEY`. Keep it private; do not paste it into the Lua script or commit it to GitHub.
+5. Apply the Blueprint and wait for the service's first deploy to finish.
+6. Open the new service's **Environment** page and copy the generated `NOVA_API_KEY`.
+7. Open `https://YOUR-SERVICE.onrender.com/health` to confirm the backend is online. Then enter the backend URL and generated NOVA key in the Roblox GUI and in the mobile browser viewer.
+
+The Blueprint uses Render's Free plan for a hobby/test setup. Free web services spin down after 15 minutes without inbound traffic and can take about a minute to wake. Their filesystem is ephemeral, and local project snapshots are lost when the service spins down, restarts, or redeploys. Keep using **Download JSON** in the mobile viewer to back up scenes. Free web services do not support persistent disks; reliable server-side snapshot storage needs a different persistent datastore or a paid service with a disk.
+
+For a manual setup instead, create a Node Web Service with root directory `server`, build command `npm install`, start command `npm start`, and the same environment values shown in [server/.env.example](../server/.env.example).
 
 ## Required AI settings
 
