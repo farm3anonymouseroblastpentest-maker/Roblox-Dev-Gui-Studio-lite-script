@@ -423,13 +423,13 @@ end
 -- Rebuild the project registry from the live generated model before every AI request.
 -- This prevents the agent from planning against stale or incomplete remembered objects.
 local function refreshProjectSceneSnapshot(project)
-    local buildsFolder = workspace:FindFirstChild("NOVA AI Builds")
-    local root = buildsFolder and buildsFolder:FindFirstChild(project.id)
+    local roots = getProjectBuildRoots(project)
     local fresh = {}
     local objectCount = 0
-    if root then
+    if #roots > 0 then
         local prefix = project.id .. "::"
-        for _, object in ipairs(root:GetDescendants()) do
+        for _, root in ipairs(roots) do
+          for _, object in ipairs(root:GetDescendants()) do
             local attribute = object:GetAttribute(OBJECT_ID_ATTRIBUTE)
             if type(attribute) == "string" and string.sub(attribute, 1, #prefix) == prefix then
                 local id = string.sub(attribute, #prefix + 1)
@@ -459,6 +459,7 @@ local function refreshProjectSceneSnapshot(project)
                     }
                 end
             end
+          end
         end
     end
     project.buildObjects = fresh
@@ -518,6 +519,28 @@ local function syncProjectSnapshot(project)
     return true, result
 end
 
+local function getProjectBuildRoots(project)
+    local folder = workspace:FindFirstChild("NOVA AI Builds")
+    local roots = {}
+    if not folder then return roots end
+    local projectAttribute = "project:" .. project.id
+    for _, child in ipairs(folder:GetChildren()) do
+        if child:IsA("Model") and (
+            child:GetAttribute(OBJECT_ID_ATTRIBUTE) == projectAttribute
+            or child.Name == project.id
+        ) then
+            child:SetAttribute(OBJECT_ID_ATTRIBUTE, projectAttribute)
+            table.insert(roots, child)
+        end
+    end
+    -- Older NOVA versions named this Model after the project title instead of its ID.
+    -- The project attribute identifies those roots safely; rename the first one to the ID.
+    if roots[1] and roots[1].Name ~= project.id then
+        roots[1].Name = project.id
+    end
+    return roots
+end
+
 local function ensureProjectBuildRoot(project)
     local folder = workspace:FindFirstChild("NOVA AI Builds")
     if not folder then
@@ -525,11 +548,13 @@ local function ensureProjectBuildRoot(project)
         folder.Name = "NOVA AI Builds"
         folder.Parent = workspace
     end
-    local root = folder:FindFirstChild(project.id)
+    local roots = getProjectBuildRoots(project)
+    local root = roots[1]
     if not root then
         root = Instance.new("Model")
-        root.Name = string.gsub(project.name or "Project", "[^%w _%-]", "")
+        root.Name = project.id
         root:SetAttribute(OBJECT_ID_ATTRIBUTE, "project:" .. project.id)
+        root:SetAttribute("NovaProjectName", tostring(project.name or "Project"))
         root.Parent = folder
     end
     return root
