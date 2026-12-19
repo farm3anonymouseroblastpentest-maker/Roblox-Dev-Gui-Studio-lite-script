@@ -101,6 +101,7 @@ function validateBlenderSnapshot(body) {
     projectId,
     name,
     description,
+    model: typeof body.model === 'string' ? body.model.slice(0, 160) : 'server-default',
     objects: normalized,
     objectCount: normalized.length,
     updatedAt: now,
@@ -209,12 +210,12 @@ function isAuthorized(req) {
   return safeCompare(supplied, expected);
 }
 
-async function readJsonBody(req) {
+async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
-    if (total > MAX_BODY_BYTES) {
+    if (total > maxBytes) {
       const error = new Error('Request body is too large.');
       error.statusCode = 413;
       throw error;
@@ -558,6 +559,81 @@ async function createCompletion(body) {
   return upstream;
 }
 
+
+async function reviewVisualScene(body) {
+  if (!process.env.AI_API_KEY) {
+    const error = new Error('AI provider is not configured. Set AI_API_KEY on the backend.');
+    error.statusCode = 503;
+    throw error;
+  }
+  const projectId = String(body.projectId || '');
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(projectId)) {
+    const error = new Error('A valid projectId is required.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const image = String(body.image || '');
+  if (!/^data:image\\/(png|jpeg|webp);base64,/.test(image) || image.length > 3_500_000) {
+    const error = new Error('The viewer image is missing or too large. Capture a smaller preview and try again.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const snapshot = await getBlenderProject(projectId);
+  if (!snapshot && !Array.isArray(body.objects)) {
+    const error = new Error('No matching scene snapshot was found. Reload the project in NOVA Mobile 3D Studio.');
+    error.statusCode = 404;
+    throw error;
+  }
+  const source = snapshot || { name: String(body.name || 'Local project'), description: '', objects: body.objects };
+  const objects = (Array.isArray(source.objects) ? source.objects : []).slice(0, 1200).map((item) => {
+    const p = item.properties || {};
+    return {
+      id: item.id, name: p.Name || item.class, class: item.class, parent: item.parent,
+      size: p.Size, position: p.Position, orientation: p.Orientation,
+      color: p.Color, material: p.Material, shape: p.Shape,
+      transparency: p.Transparency,
+    };
+  });
+  const model = resolveModel((snapshot && snapshot.model) || body.model);
+  const aiUrl = process.env.AI_BASE_URL || DEFAULT_AI_BASE_URL;
+  const prompt = [
+    'You are NOVA Visual Critic, a senior Roblox environment art director and 3D level-design reviewer.',
+    'You are looking at an actual rendered screenshot from NOVA Mobile 3D Studio, not a concept image.',
+    'Review the screenshot first. The accompanying scene data is supporting context only; if it conflicts with the image, trust what is visibly rendered.',
+    'Evaluate composition, silhouette, proportions, architectural coherence, color palette, material choices, visual hierarchy, detail density, lighting, furniture quality, spacing, floating/intersecting parts, and obvious unfinished areas.',
+    'Be honest and specific. Do not praise weak work generically. Identify the five highest-impact visual problems, explain why each hurts the result, and give concrete fixes tied to visible objects/areas and scene object IDs when identifiable.',
+    'Then provide a prioritized improvement plan that preserves the existing structure and good work. Do not suggest random filler or rebuilding everything. Distinguish visible facts from uncertain guesses.',
+    'Return concise Markdown with sections: Overall verdict, What looks wrong, What already works, Priority fixes, and Exact next instruction for NOVA builder.',
+    'Project: ' + String(source.name || body.name || 'Untitled').slice(0, 120),
+    'Description: ' + String(source.description || '').slice(0, 1000),
+    'Scene object context (JSON): ' + JSON.stringify(objects).slice(0, 90000),
+  ].join('\\n\\n');
+  const payload = {
+    model,
+    messages: [{ role: 'user', content: [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url: image, detail: 'high' } },
+    ] }],
+    temperature: 0.2,
+    max_tokens: 1800,
+  };
+  const upstream = await fetchJson(aiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.AI_API_KEY },
+    body: JSON.stringify(payload),
+  }, 90_000);
+  const message = upstream.choices && upstream.choices[0] && upstream.choices[0].message;
+  const content = message && message.content;
+  const review = typeof content === 'string' ? content
+    : Array.isArray(content) ? content.map((part) => part && (part.text || '')).join('\\n') : '';
+  if (!review.trim()) {
+    const error = new Error('The selected AI model did not return a visual review. Check that the configured model supports image input.');
+    error.statusCode = 502;
+    throw error;
+  }
+  return { ok: true, projectId, model, review };
+}
+
 function applyCors(req, res) {
   const origin = req.headers.origin;
   const configured = (process.env.ALLOWED_ORIGINS || '').split(',').map((item) => item.trim()).filter(Boolean);
@@ -633,8 +709,8 @@ async function handler(req, res) {
       if (!project) return json(res, 404, { error: { message: 'Blender project snapshot not found.' } });
       return json(res, 200, project);
     }
-    const body = req.method === 'POST' ? await readJsonBody(req) : {};
-    if (req.method === 'POST' && url.pathname === '/api/blender/sync') {
+    const body = req.method === 'POST' ? await readJsonBody(req, url.pathname === '/api/visual-review' ? 4 * 1024 * 1024 : MAX_BODY_BYTES) : {};
+    if (req.method === 'POST' && url.pathname === '/api/visual-review') {\n      return json(res, 200, await reviewVisualScene(body));\n    }\n    if (req.method === 'POST' && url.pathname === '/api/blender/sync') {
       const snapshot = await saveBlenderSnapshot(body);
       return json(res, 200, {
         ok: true,
@@ -685,5 +761,5 @@ export {
   buildTools, resolveModel, searchWeb, searchCreatorStore,
   normalizeAsset, normalizeCreatorStoreResponse, validateMessages,
   validateBlenderSnapshot, saveBlenderSnapshot, listBlenderProjects,
-  getBlenderProject, removeBlenderSnapshot, handler,
+  getBlenderProject, removeBlenderSnapshot, reviewVisualScene, handler,
 };
