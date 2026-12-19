@@ -10,7 +10,8 @@ NOVA is a mobile-friendly Roblox game-building assistant prototype with a transl
 - New-project form requires a project name and a game description.
 - Save creates the project and opens its chat; Cancel discards the unsaved draft.
 - Existing projects keep their own chat history and notes.
-- Type "Remember: ..." in a project's chat to save a durable project note.
+- The AI can automatically save up to five durable decisions after a response; these project notes are sent with later prompts.
+- Type "Remember: ..." in a project's chat to save a manual project note.
 - Touch-friendly, draggable, minimizable glass-style window.
 - Backend settings include a Test Backend button.
 - Safe structured build operations create, update, and delete only allow-listed generated Instances.
