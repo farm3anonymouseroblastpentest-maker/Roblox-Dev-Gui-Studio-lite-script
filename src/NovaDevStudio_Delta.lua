@@ -712,6 +712,12 @@ local function applyOperations(project, operations)
                     local propertyOk, propertyError = assignProperty(object, className, property, value)
                     if not propertyOk then error(tostring(propertyError)) end
                 end
+                -- NOVA creates persistent environment builds, not loose physics debris.
+                -- Anchor BaseParts by default; an explicit Anchored=false remains available
+                -- only for intentionally moving gameplay objects.
+                if object:IsA("BasePart") and (operation.properties or {}).Anchored == nil then
+                    object.Anchored = true
+                end
                 applied = applied + 1
             elseif action == "update" then
                 local object = findAiObject(objectId, project)
@@ -720,6 +726,9 @@ local function applyOperations(project, operations)
                 for property, value in pairs(operation.properties or {}) do
                     local propertyOk, propertyError = assignProperty(object, className, property, value)
                     if not propertyOk then error(tostring(propertyError)) end
+                end
+                if object:IsA("BasePart") and (operation.properties or {}).Anchored == nil then
+                    object.Anchored = true
                 end
                 if operation.parent then object.Parent = resolveParent(project, operation.parent) end
                 applied = applied + 1
@@ -793,6 +802,16 @@ restoreProjectBuild = function(project)
         table.insert(errors, "Could not restore " .. tostring(operation.id) .. ": missing parent " .. tostring(operation.parent))
     end
 
+    -- Stabilize both restored and already-live environment geometry before Play mode.
+    -- Static builds should not collapse when the simulation starts.
+    local roots = getProjectBuildRoots(project)
+    for _, root in ipairs(roots) do
+        for _, object in ipairs(root:GetDescendants()) do
+            if object:IsA("BasePart") then
+                pcall(function() object.Anchored = true end)
+            end
+        end
+    end
     local liveCount = refreshProjectSceneSnapshot(project)
     saveProjects()
     if #errors > 0 then
@@ -854,6 +873,13 @@ local function makeSystemPrompt(project)
     end
     return [[You are NOVA, an expert Roblox game-building agent for a mobile-friendly Studio Lite workflow.
 Work like a senior Roblox environment artist and technical level designer. Before producing operations, mentally inspect the current scene registry and the full conversation: identify what is already built, its layout, scale, palette, style, and the user's exact requested change. Design with a coherent visual concept, believable proportions, layered silhouettes, clean alignment, intentional spacing, material variation, lighting, and small finishing details. Avoid random piles of blocks, oversized pieces, repetitive decoration, and changes that make the build less coherent.
+
+PHYSICS / PLAY-MODE STABILITY (critical):
+- This project is a persistent environment build intended to remain standing when the user presses Play in Roblox Studio Lite. Every structural and decorative BasePart MUST have Anchored=true unless the user explicitly requests a moving or physics-driven object. Never leave a house, statue, furniture, floor, wall, roof, trim, or decoration unanchored.
+- Every build must have a continuous, level ground/foundation footprint. Place the bottom of the foundation at or slightly above the ground plane (normally Y=0 or a clearly established floor top); never build the structure floating high above the world or below the ground.
+- For ordinary exploration builds, use CanCollide=true on floors, stairs, platforms, and structural surfaces. Decorative trim may use CanCollide=false, but must remain anchored.
+- A SpawnLocation is optional; if created, put it on a clear, accessible ground/floor surface, anchored, and not inside geometry.
+- Before returning operations, audit every BasePart: Anchored=true, valid positive Size, sensible world position, and supported placement. Do not create a physics pile.
 
 VISUAL DESIGN / HIGH-END ART DIRECTION (critical):
 - Think like a professional architectural visualizer and environment art director, not a block placer. Before building, choose one clear style that fits the existing project (for example modern warm minimal, Scandinavian, contemporary luxury, industrial, rustic, or stylized low-poly). If the existing house already has a style, match it; do not randomly switch styles. State the chosen style briefly in reply.
