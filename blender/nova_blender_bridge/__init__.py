@@ -349,7 +349,8 @@ def _build_snapshot(snapshot):
             if obj.data and hasattr(obj.data, "materials"):
                 obj.data.materials.append(material)
             obj.location = _roblox_to_blender(props.get("Position"))
-            obj.rotation_euler = _roblox_rotation(props)
+            if str(props.get("Shape", "Block")) != "Cylinder":
+                obj.rotation_euler = _roblox_rotation(props)
         elif class_name in {"PointLight", "SpotLight", "SurfaceLight"}:
             obj = _new_light(name, class_name, props)
         elif class_name == "Attachment":
