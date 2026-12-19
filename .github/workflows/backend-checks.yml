@@ -38,3 +38,20 @@ jobs:
           python-version: "3.12"
       - name: Check Blender extension Python syntax
         run: python -m py_compile blender/nova_blender_bridge/__init__.py
+      - name: Package Blender extension
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          source = Path("blender/nova_blender_bridge")
+          with ZipFile("NOVA-Blender-Bridge-0.1.1.zip", "w", ZIP_DEFLATED) as archive:
+              archive.write(source / "__init__.py", "__init__.py")
+              archive.write(source / "blender_manifest.toml", "blender_manifest.toml")
+          PY
+      - name: Upload installable Blender extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-Blender-Bridge-0.1.1
+          path: NOVA-Blender-Bridge-0.1.1.zip
+          if-no-files-found: error
+          retention-days: 30
