@@ -694,6 +694,33 @@ local function applyOperations(project, operations)
     return applied, errors
 end
 
+local function buildSpatialLayoutSummary(project)
+    local floors, walls = {}, {}
+    for id, item in pairs(project.buildObjects or {}) do
+        local p = item.properties or {}
+        local size, pos, rot = p.Size, p.Position, p.Orientation or {0, 0, 0}
+        if item.class == "Part" and type(size) == "table" and type(pos) == "table" and #size >= 3 and #pos >= 3 then
+            local sx, sy, sz = tonumber(size[1]) or 0, tonumber(size[2]) or 0, tonumber(size[3]) or 0
+            local x, y, z = tonumber(pos[1]) or 0, tonumber(pos[2]) or 0, tonumber(pos[3]) or 0
+            local rx, rz = math.abs(tonumber(rot[1]) or 0), math.abs(tonumber(rot[3]) or 0)
+            if sx >= 8 and sz >= 8 and sy <= 3 and rx < 8 and rz < 8 then
+                table.insert(floors, {area=sx*sz, text=string.format("%s: topY=%.2f, X=[%.2f, %.2f], Z=[%.2f, %.2f], size=[%.2f, %.2f, %.2f]", tostring(id), y+sy/2, x-sx/2, x+sx/2, z-sz/2, z+sz/2, sx, sy, sz)})
+            elseif sy >= 5 and (sx <= 2.5 or sz <= 2.5) then
+                table.insert(walls, {area=sx*sy*sz, text=string.format("%s: center=[%.2f, %.2f, %.2f], size=[%.2f, %.2f, %.2f], orientation=[%.1f, %.1f, %.1f]", tostring(id), x, y, z, sx, sy, sz, tonumber(rot[1]) or 0, tonumber(rot[2]) or 0, tonumber(rot[3]) or 0)})
+            end
+        end
+    end
+    table.sort(floors, function(a,b) return a.area > b.area end)
+    table.sort(walls, function(a,b) return a.area > b.area end)
+    local out = {"Candidate horizontal floor surfaces (largest first):"}
+    if #floors == 0 then table.insert(out, "No reliable floor detected. Do not guess furniture coordinates; ask which room/floor to furnish.")
+    else for i=1, math.min(8,#floors) do table.insert(out, floors[i].text) end end
+    table.insert(out, "Candidate walls (largest first):")
+    if #walls == 0 then table.insert(out, "No reliable walls detected.")
+    else for i=1, math.min(12,#walls) do table.insert(out, walls[i].text) end end
+    return table.concat(out, "\n")
+end
+
 local function makeSystemPrompt(project)
     local memoryText = table.concat(project.memory or {}, "\n- ")
     local sceneEntries = {}
@@ -714,6 +741,7 @@ local function makeSystemPrompt(project)
     local totalSceneObjects = #sceneEntries
     while #sceneEntries > 120 do table.remove(sceneEntries) end
     local sceneText = #sceneEntries > 0 and table.concat(sceneEntries, "\n- ") or "None generated yet."
+    local spatialLayoutText = buildSpatialLayoutSummary(project)
     if totalSceneObjects > #sceneEntries then
         sceneText = sceneText .. "\nOnly " .. #sceneEntries .. " of " .. totalSceneObjects .. " objects are listed; use the visible IDs only."
     end
@@ -728,6 +756,7 @@ ITERATION / IMPROVEMENT RULES (highest priority):
 - Use action="create" for genuinely new details that complement the existing design: for example window frames, door trim, roof accents, porch supports, steps, lighting, paths, garden beds, or tasteful landscaping. Position additions relative to the existing build's listed coordinates and dimensions.
 - Do not delete existing objects during an improvement unless the user specifically asks to remove them or an object is clearly broken and must be replaced. Never delete and recreate the whole house.
 - Keep additions at a realistic scale relative to the house. Avoid intersecting parts, floating details, blocked doors/windows, and objects placed far away from the build.
+- FURNITURE / INTERIOR PLACEMENT (strict): When asked to add furniture, furnish the actual room shown by the scene geometry; never scatter furniture outside the house, on the roof, through walls, or at world origin. Identify the correct room floor from the derived floor surfaces and existing wall coordinates. Use the floor topY and X/Z bounds: every furniture footprint must remain inside those bounds with at least 0.5 studs clearance from walls; for a Part centered vertically, Position.Y = floorTopY + Size.Y/2. Use believable scale (chair seat about 1.5-2 studs high, table top about 2.5-3.2, bed about 3-4 studs wide and 6-7 long). Arrange coherent groups: bed against a wall with nightstands beside it; sofa facing a TV/focal wall; dining chairs around a table; keep doorways and walkways clear. Avoid overlap and floating/intersecting parts. Align furniture with room walls and use Orientation for rotation. Build multi-part furniture as a named Model with uniquely named stable-ID Parts parented under that Model. If multiple rooms exist and the user did not specify one, ask which room. If no trustworthy floor bounds exist, ask for a room/floor clarification and create nothing. Never invent arbitrary coordinates or place furniture based only on the house center.
 - If the scene registry is empty or does not contain enough information to safely edit, ask one concise clarification in reply and return no operations instead of guessing.
 - If the user says a previous improvement made things worse, acknowledge it, preserve the current scene, and make a conservative correction; do not compound the damage with another full rebuild.
 - The reply should state the design direction and summarize what changed.
@@ -755,6 +784,7 @@ Project name: ]] .. tostring(project.name or "Untitled")
         .. "\nProject description: " .. tostring(project.description or "")
         .. "\nPersistent project notes:\n- " .. (memoryText ~= "" and memoryText or "None yet.")
         .. "\nCurrent generated scene registry (stable IDs for updating/removing existing objects):\n- " .. sceneText
+        .. "\nDerived room/floor geometry for spatial placement (use these exact world-space bounds):\n" .. spatialLayoutText
 end
 
 local function extractAssistantContent(decoded)
