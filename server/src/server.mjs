@@ -571,7 +571,7 @@ async function handler(req, res) {
 
   const url = new URL(req.url || '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/mobile') {
-    const html = await fs.readFile(MOBILE_VIEWER_FILE);
+    const html = await fs.readFile(MOBILE_VIEWER_FILE, 'utf8');
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
