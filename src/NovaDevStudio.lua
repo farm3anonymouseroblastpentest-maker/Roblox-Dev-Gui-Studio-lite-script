@@ -380,16 +380,30 @@ local function ensureProjectBuildRoot(project)
 end
 
 local allowedClasses = {
-    Part = true, Model = true, Folder = true,
+    Part = true, WedgePart = true, CornerWedgePart = true, SpawnLocation = true,
+    Model = true, Folder = true, Decal = true, Texture = true, SpecialMesh = true,
     PointLight = true, SpotLight = true, SurfaceLight = true,
     Attachment = true, Sound = true, Atmosphere = true, Sky = true,
 }
 
+local basePartProperties = {
+    Name=true, Size=true, Position=true, Orientation=true, Color=true, Material=true,
+    Anchored=true, CanCollide=true, Transparency=true, Reflectance=true,
+}
 local allowedProperties = {
     Part = {Name=true, Size=true, Position=true, Orientation=true, Color=true, Material=true,
         Shape=true, Anchored=true, CanCollide=true, Transparency=true, Reflectance=true},
+    WedgePart = basePartProperties,
+    CornerWedgePart = basePartProperties,
+    SpawnLocation = {Name=true, Size=true, Position=true, Orientation=true, Color=true, Material=true,
+        Anchored=true, CanCollide=true, Transparency=true, Reflectance=true,
+        Neutral=true, AllowTeamChangeOnTouch=true, Duration=true, Enabled=true},
     Model = {Name=true},
     Folder = {Name=true},
+    Decal = {Name=true, Texture=true, Transparency=true, Color=true, Face=true},
+    Texture = {Name=true, Texture=true, Transparency=true, Color=true, Face=true,
+        StudsPerTileU=true, StudsPerTileV=true},
+    SpecialMesh = {Name=true, MeshId=true, TextureId=true, MeshType=true, Scale=true, Offset=true, VertexColor=true},
     PointLight = {Name=true, Brightness=true, Range=true, Color=true, Enabled=true, Shadows=true},
     SpotLight = {Name=true, Brightness=true, Range=true, Angle=true, Color=true, Enabled=true, Shadows=true},
     SurfaceLight = {Name=true, Brightness=true, Range=true, Angle=true, Color=true, Enabled=true, Shadows=true},
@@ -433,7 +447,7 @@ local function assignProperty(object, className, property, value)
         return false, "Property is not allowed: " .. tostring(property)
     end
     local converted = value
-    if property == "Size" or property == "Position" or property == "Orientation" then
+    if property == "Size" or property == "Position" or property == "Orientation" or property == "Scale" or property == "Offset" or property == "VertexColor" then
         converted = toVector3(value)
         if not converted then return false, "Expected a 3-number array for " .. property end
     elseif property == "Color" or property == "Decay" then
@@ -445,6 +459,12 @@ local function assignProperty(object, className, property, value)
     elseif property == "Shape" then
         if type(value) ~= "string" or not Enum.PartType[value] then return false, "Unknown PartType" end
         converted = Enum.PartType[value]
+    elseif property == "Face" then
+        if type(value) ~= "string" or not Enum.NormalId[value] then return false, "Unknown NormalId face" end
+        converted = Enum.NormalId[value]
+    elseif property == "MeshType" then
+        if type(value) ~= "string" or not Enum.MeshType[value] then return false, "Unknown MeshType" end
+        converted = Enum.MeshType[value]
     end
     local ok, err = pcall(function() object[property] = converted end)
     return ok, err
@@ -511,7 +531,7 @@ local function makeSystemPrompt(project)
 Work like a skilled human game designer and Roblox Luau developer: use intentional layouts, coherent art direction, readable scale, varied silhouettes, polish, and specific details. Avoid generic copy-paste-looking builds. When asked to improve something, inspect the prior project context and make targeted improvements rather than starting over.
 
 Return ONLY one valid JSON object with this exact shape:
-{"reply":"A helpful natural-language explanation","operations":[{"action":"create|update|delete","id":"stable_unique_id","class":"Part|Model|Folder|PointLight|SpotLight|SurfaceLight|Attachment|Sound|Atmosphere|Sky","parent":"Project|an existing generated object id|Lighting","properties":{}}],"memory":["Short durable project decision or constraint"]}
+{"reply":"A helpful natural-language explanation","operations":[{"action":"create|update|delete","id":"stable_unique_id","class":"Part|WedgePart|CornerWedgePart|SpawnLocation|Model|Folder|Decal|Texture|SpecialMesh|PointLight|SpotLight|SurfaceLight|Attachment|Sound|Atmosphere|Sky","parent":"Project|an existing generated object id|Lighting","properties":{}}],"memory":["Short durable project decision or constraint"]}
 
 Rules:
 - Never return Markdown fences or text outside the JSON object.
@@ -521,6 +541,8 @@ Rules:
 - Create operations need stable ids; reuse the same ids with action=update when improving existing objects.
 - Vector3 values must be arrays [x,y,z]. Color must be a hex string such as "#9B7CFF" or an RGB array [0,1,1].
 - Enum properties such as Material and Shape must be their exact enum item names as strings.
+- Use WedgePart and CornerWedgePart for sloped roofs, ramps, and non-boxy silhouettes. Use SpawnLocation for a safe player spawn.
+- Use Decal or Texture as children of a generated Part for approved rbxassetid:// image textures. Use SpecialMesh as a child of a generated Part for mesh modifiers. Use MeshType, MeshId, TextureId, Scale, Offset, and VertexColor only with valid values.
 - For Parts, set Size, Position, Anchored, CanCollide, Material, Color, and Transparency when useful.
 - Parent="Project" creates under this project's generated model. A parent can also be the id of a generated Model, Folder, or Part.
 - Use delete only for generated objects you previously created. Do not modify unrelated game objects.
