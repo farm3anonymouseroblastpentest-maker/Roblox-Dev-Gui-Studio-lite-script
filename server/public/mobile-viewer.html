@@ -142,7 +142,8 @@
       el('loadBtn').disabled = !connected || !projectSelect.value;
       el('fitBtn').disabled = !loaded;
       el('glbBtn').disabled = !loaded;
-      el('jsonBtn').disabled = !loaded;\n      el('reviewBtn').disabled = !loaded || !connected;
+      el('jsonBtn').disabled = !loaded;
+      el('reviewBtn').disabled = !loaded || !connected;
       projectSelect.disabled = !connected;
     }
     async function connect() {
