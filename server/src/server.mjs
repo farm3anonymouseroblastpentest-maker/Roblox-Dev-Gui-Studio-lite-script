@@ -153,7 +153,7 @@ async function searchCreatorStore(args) {
   const query = String(args.query || '').trim().slice(0, 160);
   const category = ASSET_TYPES.has(args.category) ? args.category : 'Model';
   const pageNumber = Math.max(0, Math.min(100, Number(args.pageNumber || 0)));
-  const maxPageSize = Math.max(1, Math.min(30, Number(args.maxPageSize || 10)));
+  const maxPageSize = Math.max(1, Math.min(30, Number(args.maxPageSize || args.count || 10)));
   if (!query) return { available: false, error: 'A non-empty Creator Store search query is required.' };
   if (!process.env.ROBLOX_API_KEY) {
     return {
