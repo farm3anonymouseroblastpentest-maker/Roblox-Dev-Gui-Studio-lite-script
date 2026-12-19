@@ -80,7 +80,7 @@ The backend validates project IDs, object IDs, object classes, object counts, re
 1. NOVA's Roblox client applies its allow-listed build operations in the current editing session.
 2. When **3D Sync** is enabled, the client sends the project's scene snapshot to the authenticated backend after a successful AI build turn.
 3. For phone preview, open `https://YOUR-SERVICE.onrender.com/mobile`, enter the backend URL and access key, then connect and load the project.
-4. The browser viewer provides touch rotation, zoom, a basic GLB export, and a full scene JSON backup. Desktop users can instead use the Blender extension to rebuild an editable Blender collection.
+4. The browser viewer provides touch rotation, zoom, a basic GLB export, and a full scene JSON backup. Use **OPEN LOCAL JSON BACKUP** to inspect a previously downloaded scene JSON without connecting to the backend. Desktop users can instead use the Blender extension to rebuild an editable Blender collection.
 5. Import exported GLB into Roblox Studio using the [official 3D Importer](https://create.roblox.com/docs/studio/importer). That import step requires a supported desktop Studio workflow.
 
 The mobile viewer is a lightweight companion, not a complete Blender replacement. It recreates basic parts and simple lights; Roblox-specific decals, scripts, sounds, terrain, Marketplace assets, and some visual effects are not converted into full native geometry. Edits made in the mobile viewer or Blender are not automatically written back to the live Roblox session.
