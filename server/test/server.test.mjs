@@ -178,10 +178,10 @@ test('Creator Store search forwards a continuation page token', async () => {
       pageToken: 'token-page-2',
     });
 
-    assert.equal(capturedUrl, 'https://apis.roblox.com/toolbox-service/v2/assets:search');
+    const sentUrl = new URL(capturedUrl);
+    assert.equal(sentUrl.origin + sentUrl.pathname, 'https://apis.roblox.com/toolbox-service/v2/assets:search');
     assert.equal(capturedOptions.method, 'GET');
     assert.equal(capturedOptions.headers['x-api-key'], 'test-roblox-key');
-    const sentUrl = new URL(capturedUrl);
     assert.equal(sentUrl.searchParams.get('searchCategoryType'), 'Model');
     assert.equal(sentUrl.searchParams.get('query'), 'castle pack');
     assert.equal(sentUrl.searchParams.get('maxPageSize'), '7');
