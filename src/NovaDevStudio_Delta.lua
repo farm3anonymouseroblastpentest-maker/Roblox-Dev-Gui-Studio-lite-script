@@ -460,6 +460,12 @@ local function refreshProjectSceneSnapshot(project)
     local roots = getProjectBuildRoots(project)
     local fresh = {}
     local objectCount = 0
+    -- A missing live Workspace root is not proof that the saved project is empty.
+    -- Keep the durable project registry so a later open can reconstruct its build.
+    if #roots == 0 then
+        project.buildObjects = project.buildObjects or {}
+        return 0
+    end
     if #roots > 0 then
         local prefix = project.id .. "::"
         for _, root in ipairs(roots) do
@@ -496,9 +502,15 @@ local function refreshProjectSceneSnapshot(project)
           end
         end
     end
+    -- Merge instead of replacing: retain saved objects that are temporarily absent
+    -- from the live model, which can happen after Studio Lite changes editing sessions.
+    local previous = project.buildObjects or {}
+    for id, item in pairs(previous) do
+        if fresh[id] == nil then fresh[id] = item end
+    end
     project.buildObjects = fresh
     project.updatedAt = os.time()
-    return objectCount -- registry is now refreshed from live workspace state
+    return objectCount -- live objects refreshed; saved-only entries are retained
 end
 
 local function getBackendBaseUrl()
@@ -1056,6 +1068,10 @@ local function processUserMessage(text)
             local operationCount = #result.operations
             local count, errors = applyOperations(project, result.operations)
             updateBuildObjectSnapshot(project, result.operations)
+            -- Snapshot the actual Instances after applying, but never discard the
+            -- operation-backed save if the Workspace root cannot be discovered.
+            local liveSnapshotCount = refreshProjectSceneSnapshot(project)
+            if liveSnapshotCount > 0 then saveProjects() end
             if operationCount == 0 then
                 reply = reply .. "\\n\\nBUILD DIAGNOSTIC: The AI returned zero build operations, so NOVA had nothing to create. This is an AI response issue, not a Roblox placement failure."
             end
