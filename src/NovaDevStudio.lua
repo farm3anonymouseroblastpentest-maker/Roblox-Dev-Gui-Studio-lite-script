@@ -5,7 +5,7 @@
   Only safe, allow-listed Instance operations are applied. AI-generated Lua is
   never automatically executed.
 ]]
-local VERSION = "0.1.0"
+local VERSION = "0.3.0"
 local APP_NAME = "NOVA • DEV STUDIO"
 local DATA_DIR = "RobloxDevGuiStudioLite"
 local PROJECTS_FILE = DATA_DIR .. "/projects.json"
