@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101020">
+  <meta name="description" content="NOVA mobile 3D scene viewer for Roblox projects">
+  <title>NOVA Mobile 3D Studio</title>
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.module.js"}}
+  </script>
+  <style>
+    :root { color-scheme: dark; --bg:#0b0d19; --panel:#15182a; --panel2:#1d2138; --line:#333858; --text:#f5f4ff; --muted:#9da4c3; --cyan:#68e2ff; --violet:#9a7bff; --green:#78e6bd; --red:#ff829d; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:radial-gradient(circle at 10% 0%,#242044 0,#0b0d19 45%); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; min-height:100vh; }
+    header { padding:18px 16px 12px; max-width:1100px; margin:auto; }
+    h1 { margin:0; font-size:22px; letter-spacing:.04em; }
+    header p { color:var(--muted); margin:5px 0 0; font-size:13px; }
+    main { max-width:1100px; margin:0 auto; padding:0 12px 28px; display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+    .card { background:linear-gradient(160deg,rgba(29,33,56,.96),rgba(18,21,37,.98)); border:1px solid var(--line); border-radius:15px; padding:13px; box-shadow:0 10px 28px rgba(0,0,0,.18); min-width:0; }
+    .card h2 { margin:0 0 10px; font-size:14px; letter-spacing:.08em; text-transform:uppercase; color:var(--cyan); }
+    label { display:block; color:var(--muted); font-size:12px; margin:9px 0 5px; }
+    input,select { width:100%; min-height:43px; border:1px solid #41486e; border-radius:10px; padding:10px 11px; background:#0e1222; color:var(--text); font-size:15px; outline:none; }
+    input:focus,select:focus { border-color:var(--cyan); }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    button { border:1px solid #505987; border-radius:10px; min-height:42px; padding:9px 13px; background:#252b49; color:var(--text); font-weight:650; font-size:13px; cursor:pointer; flex:1 1 auto; }
+    button.primary { background:linear-gradient(115deg,#7056d9,#397d9d); border-color:#8d86ff; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    #status { margin:10px 0 0; font-size:13px; color:var(--muted); min-height:18px; overflow-wrap:anywhere; }
+    #status.good { color:var(--green); } #status.bad { color:var(--red); }
+    .hint { font-size:12px; line-height:1.5; color:var(--muted); margin:9px 0 0; }
+    #workspace { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+    #viewport { width:100%; height:min(60vh,540px); min-height:280px; background:linear-gradient(180deg,#101a31,#0a0d19); border:1px solid #343c5e; border-radius:13px; overflow:hidden; position:relative; touch-action:none; }
+    #viewport canvas { display:block; width:100%; height:100%; touch-action:none; }
+    #viewerMessage { position:absolute; left:10px; right:10px; bottom:9px; pointer-events:none; color:#bac8ed; font-size:11px; text-shadow:0 1px 4px #000; }
+    #stats { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
+    .stat { border:1px solid #333b5c; background:#111629; border-radius:9px; padding:7px 9px; font-size:12px; color:var(--muted); }
+    .stat strong { color:var(--text); }
+    #objectList { max-height:230px; overflow:auto; border:1px solid #303755; border-radius:10px; background:#0e1222; }
+    .objectRow { padding:8px 10px; border-bottom:1px solid #272d48; font-size:12px; display:flex; justify-content:space-between; gap:10px; }
+    .objectRow:last-child { border-bottom:0; }
+    .objectRow span:last-child { color:var(--muted); text-align:right; }
+    #projectName { margin:0 0 8px; font-size:15px; }
+    footer { color:var(--muted); font-size:11px; text-align:center; padding:0 14px 20px; }
+    @media (min-width:850px) { main { grid-template-columns:310px minmax(0,1fr); align-items:start; } #workspace { grid-column:2; grid-row:1 / span 2; } #connection { grid-column:1; } #projects { grid-column:1; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>NOVA MOBILE 3D STUDIO</h1>
+    <p>Preview NOVA Roblox builds in your phone browser. No Blender installation needed.</p>
+  </header>
+  <main>
+    <section class="card" id="connection">
+      <h2>Backend connection</h2>
+      <label for="backend">NOVA backend URL</label>
+      <input id="backend" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://your-service.onrender.com">
+      <label for="accessKey">NOVA access key</label>
+      <input id="accessKey" type="password" autocomplete="off" placeholder="Paste your NOVA_API_KEY">
+      <div class="actions"><button class="primary" id="connectBtn">CONNECT</button><button id="clearKeyBtn">CLEAR KEY</button></div>
+      <p class="hint">Use the same backend URL and NOVA_API_KEY as your Roblox NOVA settings. The key stays in this page's memory and is not saved to browser storage.</p>
+      <p id="status" role="status">Enter your backend details, then connect.</p>
+    </section>
+    <section class="card" id="projects">
+      <h2>Projects</h2>
+      <label for="projectSelect">Synced project</label>
+      <select id="projectSelect" disabled><option value="">Connect to load projects</option></select>
+      <div class="actions"><button id="refreshBtn" disabled>REFRESH PROJECTS</button><button id="loadBtn" class="primary" disabled>LOAD SCENE</button></div>
+      <p class="hint">In the Roblox NOVA GUI, enable 3D Sync / Blender Sync and make a build first. The scene is sent to this backend after a successful AI build turn.</p>
+    </section>
+    <section class="card" id="workspace">
+      <h2>Scene preview</h2>
+      <p id="projectName">No scene loaded</p>
+      <div id="viewport"><div id="viewerMessage">Connect to NOVA and load a synced project.</div></div>
+      <div id="stats"><div class="stat">Objects: <strong id="objectCount">0</strong></div><div class="stat">Parts: <strong id="partCount">0</strong></div><div class="stat">Project ID: <strong id="projectId">—</strong></div></div>
+      <div class="actions">
+        <button id="fitBtn" disabled>FIT VIEW</button>
+        <button id="glbBtn" class="primary" disabled>EXPORT GLB</button>
+        <button id="jsonBtn" disabled>BACK UP JSON</button>
+      </div>
+      <p class="hint">Drag to rotate. Pinch or use the mouse wheel to zoom. GLB export is a basic 3D model; Roblox-only decals, scripts, sounds, terrain, and some special assets are not included as native model geometry.</p>
+      <h2 style="margin-top:15px">Scene objects</h2>
+      <div id="objectList"><div class="objectRow"><span>No project loaded</span><span>—</span></div></div>
+    </section>
+  </main>
+  <footer>NOVA Mobile 3D Studio • browser-based companion • Blender remains optional</footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFExporter } from 'https://cdn.jsdelivr.net/npm/three@0.152.2/examples/jsm/exporters/GLTFExporter.js';
+
+    const el = (id) => document.getElementById(id);
+    const backendInput = el('backend');
+    const keyInput = el('accessKey');
+    const statusEl = el('status');
+    const projectSelect = el('projectSelect');
+    const viewport = el('viewport');
+    const viewerMessage = el('viewerMessage');
+    let backendRoot = location.origin;
+    let accessKey = '';
+    let currentSnapshot = null;
+    let scene = null, camera = null, renderer = null, projectRoot = null, grid = null;
+    let radius = 36, theta = 0.8, phi = 1.0;
+    let target = new THREE.Vector3(0, 0, 0);
+    let animationStarted = false;
+    const pointerMap = new Map();
+    let lastPinchDistance = 0;
+    const partClasses = new Set(['Part','WedgePart','CornerWedgePart','SpawnLocation']);
+    const containerClasses = new Set(['Model','Folder']);
+    const nonGeometryClasses = new Set(['Decal','Texture','SpecialMesh','Sound','BloomEffect','ColorCorrectionEffect','SunRaysEffect','BlurEffect','DepthOfFieldEffect','Atmosphere','Sky','Attachment']);
+
+    function setStatus(message, kind='') {
+      statusEl.textContent = message;
+      statusEl.className = kind;
+    }
+    function normalizeRoot(value) {
+      const raw = String(value || '').trim().replace(/\/+$/, '');
+      if (!raw) return location.origin;
+      const parsed = new URL(raw, location.origin);
+      if (!['http:','https:'].includes(parsed.protocol)) throw new Error('Backend URL must begin with http:// or https://.');
+      return parsed.origin + parsed.pathname.replace(/\/+$/, '').replace(/\/(v1\/chat\/completions|api\/chat)$/,'');
+    }
+    async function api(route, options={}) {
+      const response = await fetch(backendRoot + route, {
+        ...options,
+        headers: { Accept:'application/json', Authorization:'Bearer '+accessKey, ...(options.headers || {}) },
+      });
+      const raw = await response.text();
+      let data = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error('Backend returned an unreadable response.'); }
+      if (!response.ok) throw new Error((data.error && data.error.message) || ('Backend HTTP '+response.status));
+      return data;
+    }
+    function setButtons(connected, loaded) {
+      el('refreshBtn').disabled = !connected;
+      el('loadBtn').disabled = !connected || !projectSelect.value;
+      el('fitBtn').disabled = !loaded;
+      el('glbBtn').disabled = !loaded;
+      el('jsonBtn').disabled = !loaded;
+      projectSelect.disabled = !connected;
+    }
+    async function connect() {
+      try {
+        backendRoot = normalizeRoot(backendInput.value);
+        accessKey = keyInput.value.trim();
+        setStatus('Checking backend…');
+        const healthResponse = await fetch(backendRoot+'/health', { headers:{Accept:'application/json'} });
+        if (!healthResponse.ok) throw new Error('Cannot reach the NOVA health endpoint (HTTP '+healthResponse.status+').');
+        const health = await healthResponse.json();
+        if (health.ok !== true) throw new Error('This URL is not a NOVA backend.');
+        const data = await api('/api/blender/projects');
+        projectSelect.innerHTML = '';
+        const projects = Array.isArray(data.projects) ? data.projects : [];
+        if (!projects.length) {
+          projectSelect.add(new Option('No synced projects yet',''));
+          setStatus('Connected, but no snapshots were found. Enable 3D Sync in Roblox NOVA and complete a build.', 'good');
+        } else {
+          for (const project of projects) {
+            projectSelect.add(new Option(project.name+' ('+project.objectCount+' objects)', project.projectId));
+          }
+          setStatus('Connected to NOVA '+(health.version || '')+' • '+projects.length+' project(s) found.', 'good');
+        }
+        setButtons(true, Boolean(currentSnapshot));
+      } catch (error) {
+        accessKey = '';
+        setButtons(false, Boolean(currentSnapshot));
+        setStatus(error.message || String(error), 'bad');
+      }
+    }
+    async function refreshProjects() {
+      try {
+        setStatus('Refreshing projects…');
+        const data = await api('/api/blender/projects');
+        const previous = projectSelect.value;
+        projectSelect.innerHTML = '';
+        const projects = Array.isArray(data.projects) ? data.projects : [];
+        if (!projects.length) projectSelect.add(new Option('No synced projects yet',''));
+        for (const project of projects) {
+          if (!project.projectId) continue;
+          projectSelect.add(new Option(project.name+' ('+project.objectCount+' objects)', project.projectId));
+        }
+        if (projects.some(p => p.projectId === previous)) projectSelect.value = previous;
+        setButtons(true, Boolean(currentSnapshot));
+        setStatus(projects.length ? 'Project list refreshed.' : 'No scene snapshots yet. Complete a synced build in Roblox NOVA.', projects.length ? 'good' : '');
+      } catch (error) { setStatus(error.message || String(error), 'bad'); }
+    }
+    function vector3(value, fallback=[0,0,0]) {
+      if (!Array.isArray(value) || value.length < 3) return fallback;
+      return value.slice(0,3).map(v => Number.isFinite(Number(v)) ? Number(v) : 0);
+    }
+    function colorValue(value, fallback='#aab3d0') {
+      if (typeof value === 'string' && /^#?[0-9a-fA-F]{6}$/.test(value.trim())) return '#'+value.trim().replace('#','');
+      if (Array.isArray(value) && value.length >= 3) return new THREE.Color(
+        Math.max(0,Math.min(1,Number(value[0])||0)),
+        Math.max(0,Math.min(1,Number(value[1])||0)),
+        Math.max(0,Math.min(1,Number(value[2])||0))
+      );
+      return fallback;
+    }
+    function makeMaterial(props) {
+      const color = colorValue(props.Color ?? props.Color3);
+      const transparency = Math.max(0,Math.min(1,Number(props.Transparency)||0));
+      const materialName = String(props.Material || 'Plastic');
+      const metallic = ['Metal','DiamondPlate','CorrodedMetal'].includes(materialName) ? 0.72 : 0.02;
+      const roughness = ['Glass','Ice'].includes(materialName) ? 0.16 : 0.55;
+      const material = new THREE.MeshStandardMaterial({
+        color, roughness, metalness:metallic, transparent:transparency>0,
+        opacity:1-transparency, depthWrite:transparency===0,
+      });
+      if (materialName === 'Neon') {
+        material.emissive = new THREE.Color(color);
+        material.emissiveIntensity = 0.7;
+      }
+      return material;
+    }
+    function makeWedgeGeometry(size) {
+      const x=size[0]/2, y=size[1]/2, z=size[2]/2;
+      const points = [
+        -x,-y,-z,  -x,y,-z,  -x,y,z,
+         x,-y,-z,   x,y,-z,   x,y,z,
+      ];
+      const indices = [0,1,4,0,4,3, 1,2,5,1,5,4, 0,2,5,0,5,3, 0,1,2, 3,5,4];
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      return geometry;
+    }
+    function makeMesh(item) {
+      const props = item.properties || {};
+      const size = vector3(props.Size,[4,1,2]).map(v => Math.max(0.04,Math.abs(v)));
+      const shape = String(props.Shape || 'Block');
+      let geometry;
+      if (item.class === 'WedgePart') geometry = makeWedgeGeometry(size);
+      else if (shape === 'Ball') geometry = new THREE.SphereGeometry(0.5,18,12);
+      else if (shape === 'Cylinder') geometry = new THREE.CylinderGeometry(0.5,0.5,1,20);
+      else geometry = new THREE.BoxGeometry(1,1,1);
+      const mesh = new THREE.Mesh(geometry,makeMaterial(props));
+      if (shape === 'Ball' || shape === 'Cylinder' || geometry.type === 'BoxGeometry') {
+        mesh.scale.set(size[0],size[1],size[2]);
+      }
+      if (shape === 'Cylinder') mesh.rotation.z = -Math.PI/2;
+      mesh.position.set(...vector3(props.Position));
+      const orientation = vector3(props.Orientation).map(v => THREE.MathUtils.degToRad(v));
+      mesh.rotation.order = 'XYZ';
+      mesh.rotation.set(orientation[0],orientation[1],orientation[2] + (shape === 'Cylinder' ? -Math.PI/2 : 0));
+      mesh.name = String(props.Name || item.class || 'NOVA Part').slice(0,120);
+      mesh.userData.novaObjectId = item.id;
+      mesh.userData.novaClass = item.class;
+      return mesh;
+    }
+    function clearProjectRoot() {
+      if (!projectRoot) return;
+      projectRoot.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach(mat => mat.dispose());
+        }
+      });
+      scene.remove(projectRoot);
+      projectRoot = null;
+    }
+    function initScene() {
+      if (renderer) return;
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1020);
+      camera = new THREE.PerspectiveCamera(48,1,0.05,100000);
+      renderer = new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.5));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      viewport.insertBefore(renderer.domElement,viewerMessage);
+      const ambient = new THREE.HemisphereLight(0xdce7ff,0x242b44,1.4);
+      scene.add(ambient);
+      const sun = new THREE.DirectionalLight(0xffffff,2);
+      sun.position.set(35,55,25);
+      scene.add(sun);
+      grid = new THREE.GridHelper(100,50,0x475477,0x28334f);
+      grid.position.y = -0.03;
+      scene.add(grid);
+      renderer.domElement.addEventListener('pointerdown', e => {
+        pointerMap.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        renderer.domElement.setPointerCapture(e.pointerId);
+        if (pointerMap.size === 2) {
+          const pts=[...pointerMap.values()];
+          lastPinchDistance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+        }
+      });
+      renderer.domElement.addEventListener('pointermove', e => {
+        if (!pointerMap.has(e.pointerId)) return;
+        const old=pointerMap.get(e.pointerId);
+        const dx=e.clientX-old.x, dy=e.clientY-old.y;
+        pointerMap.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if (pointerMap.size >= 2) {
+          const pts=[...pointerMap.values()];
+          const dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+          if (lastPinchDistance>0 && dist>0) radius=Math.max(1,Math.min(50000,radius*lastPinchDistance/dist));
+          lastPinchDistance=dist;
+          updateCamera();
+        } else {
+          theta -= dx*0.008;
+          phi = Math.max(0.12,Math.min(Math.PI-0.12,phi+dy*0.008));
+          updateCamera();
+        }
+      });
+      const pointerEnd = e => {
+        pointerMap.delete(e.pointerId);
+        lastPinchDistance=0;
+      };
+      renderer.domElement.addEventListener('pointerup',pointerEnd);
+      renderer.domElement.addEventListener('pointercancel',pointerEnd);
+      renderer.domElement.addEventListener('wheel',e=>{ radius=Math.max(1,Math.min(50000,radius*(1+Math.sign(e.deltaY)*0.12))); updateCamera(); },{passive:true});
+      if (!animationStarted) {
+        animationStarted=true;
+        const animate=()=>{ requestAnimationFrame(animate); if (renderer && scene && camera) renderer.render(scene,camera); };
+        animate();
+      }
+      window.addEventListener('resize',resizeRenderer);
+      resizeRenderer();
+      updateCamera();
+    }
+    function resizeRenderer() {
+      if (!renderer || !camera) return;
+      const w=Math.max(1,viewport.clientWidth), h=Math.max(1,viewport.clientHeight);
+      renderer.setSize(w,h,false);
+      camera.aspect=w/h;
+      camera.updateProjectionMatrix();
+    }
+    function updateCamera() {
+      if (!camera) return;
+      camera.position.set(
+        target.x + radius*Math.sin(phi)*Math.sin(theta),
+        target.y + radius*Math.cos(phi),
+        target.z + radius*Math.sin(phi)*Math.cos(theta)
+      );
+      camera.lookAt(target);
+    }
+    function fitView() {
+      if (!projectRoot || !camera) return;
+      const bounds=new THREE.Box3().setFromObject(projectRoot);
+      if (bounds.isEmpty()) { target.set(0,0,0); radius=36; }
+      else {
+        bounds.getCenter(target);
+        const size=bounds.getSize(new THREE.Vector3());
+        radius=Math.max(8,Math.max(size.x,size.y,size.z)*1.8);
+      }
+      updateCamera();
+    }
+    function drawFallback(snapshot) {
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(320,viewport.clientWidth*2);
+      canvas.height=Math.max(260,viewport.clientHeight*2);
+      canvas.style.width='100%'; canvas.style.height='100%';
+      viewport.insertBefore(canvas,viewerMessage);
+      const ctx=canvas.getContext('2d');
+      if (!ctx) return;
+      const parts=(snapshot.objects||[]).filter(item=>partClasses.has(item.class));
+      if (!parts.length) return;
+      const positions=parts.map(item=>vector3((item.properties||{}).Position));
+      const scale=Math.max(2,Math.min(9,Math.min(canvas.width,canvas.height)/Math.max(50,parts.length*10)));
+      const centerX=canvas.width/2, centerY=canvas.height*0.58;
+      const ordered=parts.map((item,i)=>({item,pos:positions[i]})).sort((a,b)=>(a.pos[0]+a.pos[2]+a.pos[1])-(b.pos[0]+b.pos[2]+b.pos[1]));
+      for (const entry of ordered) {
+        const p=entry.pos, props=entry.item.properties||{}, s=vector3(props.Size,[4,1,2]);
+        const x=centerX+(p[0]-p[2])*scale*0.7;
+        const y=centerY+(p[0]+p[2])*scale*0.32-p[1]*scale*0.75;
+        const w=Math.max(3,(Math.abs(s[0])+Math.abs(s[2]))*scale*0.5);
+        const h=Math.max(3,Math.abs(s[1])*scale*0.7+Math.max(Math.abs(s[0]),Math.abs(s[2]))*scale*0.25);
+        const color=typeof props.Color==='string' && /^#?[0-9a-fA-F]{6}$/.test(props.Color) ? '#'+props.Color.replace('#','') : '#8fa4d3';
+        ctx.fillStyle=color; ctx.globalAlpha=1-Math.max(0,Math.min(0.7,Number(props.Transparency)||0));
+        ctx.beginPath(); ctx.moveTo(x,y-h/2); ctx.lineTo(x+w/2,y); ctx.lineTo(x,y+h/2); ctx.lineTo(x-w/2,y); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle='rgba(220,235,255,.35)'; ctx.lineWidth=1; ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+    }
+    async function loadProject() {
+      try {
+        const id=projectSelect.value;
+        if (!id) throw new Error('Choose a project first.');
+        setStatus('Loading scene snapshot…');
+        const snapshot=await api('/api/blender/projects/'+encodeURIComponent(id));
+        currentSnapshot=snapshot;
+        viewport.querySelectorAll('canvas').forEach(node=>node.remove());
+        viewerMessage.textContent='Drag to rotate • pinch to zoom';
+        try {
+          initScene();
+          clearProjectRoot();
+          projectRoot=new THREE.Group();
+          projectRoot.name=String(snapshot.name||'NOVA Project');
+          scene.add(projectRoot);
+          const objectMap=new Map();
+          for (const item of (snapshot.objects||[])) {
+            if (containerClasses.has(item.class)) {
+              const group=new THREE.Group();
+              group.name=String((item.properties||{}).Name||item.class);
+              group.userData.novaObjectId=item.id;
+              group.userData.novaClass=item.class;
+              objectMap.set(item.id,group);
+              projectRoot.add(group);
+            }
+          }
+          for (const item of (snapshot.objects||[])) {
+            const props=item.properties||{};
+            let object=null;
+            if (partClasses.has(item.class)) object=makeMesh(item);
+            else if (['PointLight','SpotLight','SurfaceLight'].includes(item.class)) {
+              const tint=colorValue(props.Color,'#ffffff');
+              if (item.class==='SpotLight') {
+                object=new THREE.SpotLight(tint,Math.max(0,Number(props.Brightness)||1),Math.max(0,Number(props.Range)||16),THREE.MathUtils.degToRad(Math.max(1,Math.min(179,Number(props.Angle)||45))));
+              } else object=new THREE.PointLight(tint,Math.max(0,Number(props.Brightness)||1),Math.max(0,Number(props.Range)||16));
+              object.position.set(...vector3(props.Position));
+              object.name=String(props.Name||item.class);
+            }
+            if (object) {
+              objectMap.set(item.id,object);
+              projectRoot.add(object);
+            }
+          }
+          for (const item of (snapshot.objects||[])) {
+            const parent=objectMap.get(item.parent);
+            const object=objectMap.get(item.id);
+            if (parent && object && parent!==object && object.parent===projectRoot) {
+              const worldPosition=object.position.clone();
+              const worldRotation=object.rotation.clone();
+              parent.add(object);
+              object.position.copy(worldPosition);
+              object.rotation.copy(worldRotation);
+            }
+          }
+          fitView();
+        } catch (error) {
+          viewerMessage.textContent='3D renderer unavailable. Showing a lightweight 2D preview instead.';
+          drawFallback(snapshot);
+        }
+        const objects=Array.isArray(snapshot.objects)?snapshot.objects:[];
+        const parts=objects.filter(item=>partClasses.has(item.class)).length;
+        el('projectName').textContent=String(snapshot.name||'Untitled project');
+        el('objectCount').textContent=String(objects.length);
+        el('partCount').textContent=String(parts);
+        el('projectId').textContent=String(snapshot.projectId||'—').slice(0,18);
+        const list=el('objectList');
+        list.innerHTML='';
+        for (const item of objects.slice(0,200)) {
+          const row=document.createElement('div'); row.className='objectRow';
+          const name=document.createElement('span'); name.textContent=String((item.properties||{}).Name||item.class||'Object');
+          const cls=document.createElement('span'); cls.textContent=String(item.class||'Unknown');
+          row.append(name,cls); list.append(row);
+        }
+        if (objects.length>200) {
+          const row=document.createElement('div'); row.className='objectRow'; row.textContent='Showing first 200 of '+objects.length+' objects.'; list.append(row);
+        }
+        setButtons(true,true);
+        setStatus('Scene loaded • '+objects.length+' object record(s).','good');
+      } catch (error) { setStatus(error.message||String(error),'bad'); }
+    }
+    function downloadBlob(blob,fileName) {
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url; link.download=fileName; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
+    function safeFileName(value) {
+      return String(value||'nova-project').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'nova-project';
+    }
+    function exportJson() {
+      if (!currentSnapshot) return;
+      const blob=new Blob([JSON.stringify(currentSnapshot,null,2)],{type:'application/json'});
+      downloadBlob(blob,safeFileName(currentSnapshot.name)+'.nova-scene.json');
+      setStatus('Scene JSON backup downloaded.','good');
+    }
+    function exportGlb() {
+      if (!currentSnapshot || !projectRoot) { setStatus('Load a scene before exporting.','bad'); return; }
+      setStatus('Preparing GLB…');
+      const exporter=new GLTFExporter();
+      projectRoot.updateMatrixWorld(true);
+      exporter.parse(projectRoot, result=>{
+        try {
+          const blob=new Blob([result],{type:'model/gltf-binary'});
+          downloadBlob(blob,safeFileName(currentSnapshot.name)+'.glb');
+          setStatus('GLB exported. Save the file, then import it with Roblox Studio 3D Importer on a supported desktop.','good');
+        } catch (error) { setStatus('Could not create GLB: '+error.message,'bad'); }
+      },error=>setStatus('GLB export failed: '+(error&&error.message||error),'bad'),{binary:true,onlyVisible:true,trs:true});
+    }
+
+    backendInput.value=location.origin;
+    el('connectBtn').addEventListener('click',connect);
+    el('clearKeyBtn').addEventListener('click',()=>{accessKey='';keyInput.value='';setStatus('Access key cleared from this page.');});
+    el('refreshBtn').addEventListener('click',refreshProjects);
+    el('loadBtn').addEventListener('click',loadProject);
+    el('projectSelect').addEventListener('change',()=>setButtons(Boolean(accessKey),Boolean(currentSnapshot)));
+    el('fitBtn').addEventListener('click',fitView);
+    el('glbBtn').addEventListener('click',exportGlb);
+    el('jsonBtn').addEventListener('click',exportJson);
+    try { initScene(); viewerMessage.textContent='Connect to NOVA and load a synced project.'; }
+    catch (error) {
+      viewerMessage.textContent='3D preview could not initialize. A 2D preview will be shown when a project loads.';
+      setStatus('Browser 3D mode unavailable; project data and JSON backup can still work.');
+    }
+  </script>
+</body>
+</html>
