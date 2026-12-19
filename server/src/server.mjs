@@ -1,6 +1,8 @@
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -14,6 +16,139 @@ const rateBuckets = new Map();
 const ASSET_TYPES = new Set(['Model', 'Audio', 'Decal', 'Plugin', 'MeshPart', 'Video', 'FontFamily']);
 const DEFAULT_AI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const DEFAULT_AI_MODEL = 'gemini-3.5-flash-lite';
+const BLENDER_CLASSES = new Set([
+  'Part', 'WedgePart', 'CornerWedgePart', 'SpawnLocation', 'Model', 'Folder',
+  'Decal', 'Texture', 'SpecialMesh', 'PointLight', 'SpotLight', 'SurfaceLight',
+  'BloomEffect', 'ColorCorrectionEffect', 'SunRaysEffect', 'BlurEffect',
+  'DepthOfFieldEffect', 'Attachment', 'Sound', 'Atmosphere', 'Sky',
+]);
+const blenderProjects = new Map();
+let blenderStoreReady = null;
+const blenderDataDirectory = path.resolve(process.env.NOVA_DATA_DIR || './data', 'blender-projects');
+
+async function ensureBlenderStoreLoaded() {
+  if (blenderStoreReady) return blenderStoreReady;
+  blenderStoreReady = (async () => {
+    try {
+      await fs.mkdir(blenderDataDirectory, { recursive: true });
+      const files = await fs.readdir(blenderDataDirectory);
+      for (const file of files) {
+        if (!file.endsWith('.json')) continue;
+        try {
+          const snapshot = JSON.parse(await fs.readFile(path.join(blenderDataDirectory, file), 'utf8'));
+          if (snapshot && typeof snapshot.projectId === 'string') {
+            blenderProjects.set(snapshot.projectId, snapshot);
+          }
+        } catch {
+          // Ignore an incomplete or invalid snapshot and continue loading the rest.
+        }
+      }
+    } catch (error) {
+      console.warn('NOVA Blender snapshot store is not persistent:', error.message);
+    }
+  })();
+  return blenderStoreReady;
+}
+
+function validateBlenderSnapshot(body) {
+  const projectId = String(body.projectId || '');
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(projectId)) {
+    const error = new Error('projectId must contain only letters, numbers, underscores, or hyphens.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const name = String(body.name || 'Untitled project').trim().slice(0, 120);
+  const description = String(body.description || '').slice(0, 3000);
+  const objects = Array.isArray(body.objects) ? body.objects : [];
+  if (objects.length > 1200) {
+    const error = new Error('A Blender snapshot can contain at most 1,200 objects.');
+    error.statusCode = 413;
+    throw error;
+  }
+  const seen = new Set();
+  const normalized = objects.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      const error = new Error('Object ' + index + ' must be a JSON object.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const id = String(item.id || '');
+    const className = String(item.class || '');
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(id) || seen.has(id)) {
+      const error = new Error('Object ' + index + ' has an invalid or duplicate id.');
+      error.statusCode = 400;
+      throw error;
+    }
+    if (!BLENDER_CLASSES.has(className)) {
+      const error = new Error('Object ' + id + ' uses an unsupported class: ' + className);
+      error.statusCode = 400;
+      throw error;
+    }
+    seen.add(id);
+    const properties = item.properties && typeof item.properties === 'object' && !Array.isArray(item.properties)
+      ? item.properties : {};
+    if (Object.keys(properties).length > 40) {
+      const error = new Error('Object ' + id + ' has too many properties.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const parent = typeof item.parent === 'string' ? item.parent.slice(0, 100) : 'Project';
+    return { id, class: className, parent, properties };
+  });
+  const now = Date.now();
+  return {
+    projectId,
+    name,
+    description,
+    objects: normalized,
+    objectCount: normalized.length,
+    updatedAt: now,
+    formatVersion: 1,
+  };
+}
+
+async function saveBlenderSnapshot(body) {
+  await ensureBlenderStoreLoaded();
+  const snapshot = validateBlenderSnapshot(body);
+  const encoded = JSON.stringify(snapshot);
+  if (Buffer.byteLength(encoded) > 450 * 1024) {
+    const error = new Error('Blender snapshot is too large. Reduce generated object count or property data.');
+    error.statusCode = 413;
+    throw error;
+  }
+  blenderProjects.set(snapshot.projectId, snapshot);
+  const fileName = snapshot.projectId + '.json';
+  const target = path.join(blenderDataDirectory, fileName);
+  const temporary = target + '.tmp';
+  try {
+    await fs.mkdir(blenderDataDirectory, { recursive: true });
+    await fs.writeFile(temporary, encoded, { encoding: 'utf8', mode: 0o600 });
+    await fs.rename(temporary, target);
+    snapshot.storage = 'disk';
+  } catch (error) {
+    snapshot.storage = 'memory';
+    console.warn('NOVA Blender snapshot kept in memory only:', error.message);
+  }
+  return snapshot;
+}
+
+async function listBlenderProjects() {
+  await ensureBlenderStoreLoaded();
+  return Array.from(blenderProjects.values())
+    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+    .map((project) => ({
+      projectId: project.projectId,
+      name: project.name,
+      description: project.description,
+      objectCount: project.objects.length,
+      updatedAt: project.updatedAt,
+    }));
+}
+
+async function getBlenderProject(projectId) {
+  await ensureBlenderStoreLoaded();
+  return blenderProjects.get(projectId) || null;
+}
 
 function json(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -428,8 +563,10 @@ async function handler(req, res) {
     return json(res, 200, {
       ok: true,
       name: 'NOVA Agent',
-      version: '0.3.0',
+      version: '0.4.0',
       aiConfigured: Boolean(process.env.AI_API_KEY),
+      blenderBridgeConfigured: true,
+      blenderProjectCount: blenderProjects.size,
     recommendedProvider: 'Gemini API OpenAI compatibility',
     defaultModel: process.env.AI_MODEL || DEFAULT_AI_MODEL,
     defaultBaseUrl: process.env.AI_BASE_URL || DEFAULT_AI_BASE_URL,
@@ -440,7 +577,7 @@ async function handler(req, res) {
     });
   }
 
-  if (!['POST'].includes(req.method)) {
+  if (!['GET', 'POST'].includes(req.method)) {
     return json(res, 405, { error: { message: 'Method not allowed.' } });
   }
   if (!checkRateLimit(getClientIp(req))) {
@@ -454,14 +591,33 @@ async function handler(req, res) {
   }
 
   try {
-    const body = await readJsonBody(req);
-    if (url.pathname === '/api/search/web') {
+    if (req.method === 'GET' && url.pathname === '/api/blender/projects') {
+      return json(res, 200, { projects: await listBlenderProjects() });
+    }
+    const blenderProjectMatch = url.pathname.match(/^\\/api\\/blender\\/projects\\/([A-Za-z0-9_-]{1,80})$/);
+    if (req.method === 'GET' && blenderProjectMatch) {
+      const project = await getBlenderProject(blenderProjectMatch[1]);
+      if (!project) return json(res, 404, { error: { message: 'Blender project snapshot not found.' } });
+      return json(res, 200, project);
+    }
+    const body = req.method === 'POST' ? await readJsonBody(req) : {};
+    if (req.method === 'POST' && url.pathname === '/api/blender/sync') {
+      const snapshot = await saveBlenderSnapshot(body);
+      return json(res, 200, {
+        ok: true,
+        projectId: snapshot.projectId,
+        objectCount: snapshot.objectCount,
+        updatedAt: snapshot.updatedAt,
+        storage: snapshot.storage || 'memory',
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/search/web') {
       return json(res, 200, await searchWeb(body));
     }
-    if (url.pathname === '/api/search/creator-store') {
+    if (req.method === 'POST' && url.pathname === '/api/search/creator-store') {
       return json(res, 200, await searchCreatorStore(body));
     }
-    if (url.pathname === '/v1/chat/completions' || url.pathname === '/api/chat') {
+    if (req.method === 'POST' && (url.pathname === '/v1/chat/completions' || url.pathname === '/api/chat')) {
       return json(res, 200, await createCompletion(body));
     }
     return json(res, 404, { error: { message: 'Route not found.' } });
@@ -492,4 +648,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
 }
 
-export { buildTools, resolveModel, searchWeb, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages, handler };
+export {
+  buildTools, resolveModel, searchWeb, searchCreatorStore,
+  normalizeAsset, normalizeCreatorStoreResponse, validateMessages,
+  validateBlenderSnapshot, saveBlenderSnapshot, listBlenderProjects,
+  getBlenderProject, handler,
+};
