@@ -152,6 +152,7 @@ function normalizeCreatorStoreResponse(data, query, category, pageNumber) {
 async function searchCreatorStore(args) {
   const query = String(args.query || '').trim().slice(0, 160);
   const category = ASSET_TYPES.has(args.category) ? args.category : 'Model';
+  const pageToken = typeof args.pageToken === 'string' ? args.pageToken.slice(0, 1000) : '';
   const pageNumber = Math.max(0, Math.min(100, Number(args.pageNumber || 0)));
   const maxPageSize = Math.max(1, Math.min(30, Number(args.maxPageSize || args.count || 10)));
   if (!query) return { available: false, error: 'A non-empty Creator Store search query is required.' };
@@ -171,7 +172,7 @@ async function searchCreatorStore(args) {
     body: JSON.stringify({
       searchCategoryType: category,
       query,
-      pageNumber,
+      ...(pageToken ? { pageToken } : { pageNumber }),
       maxPageSize,
       searchView: 'Core',
       includeOnlyVerifiedCreators: false,
@@ -249,6 +250,7 @@ function buildTools() {
             category: { type: 'string', enum: ['Model', 'Audio', 'Decal', 'Plugin', 'MeshPart', 'Video', 'FontFamily'] },
             count: { type: 'integer', minimum: 1, maximum: 30 },
             pageNumber: { type: 'integer', minimum: 0, maximum: 100 },
+            pageToken: { type: 'string', description: 'Use the previous result nextPageToken to continue the same search.' },
           },
           required: ['query', 'category'],
           additionalProperties: false,
