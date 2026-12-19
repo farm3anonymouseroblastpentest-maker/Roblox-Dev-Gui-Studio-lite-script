@@ -420,6 +420,28 @@ local function sceneValue(value)
     return nil
 end
 
+local function getProjectBuildRoots(project)
+    local folder = workspace:FindFirstChild("NOVA AI Builds")
+    local roots = {}
+    if not folder then return roots end
+    local projectAttribute = "project:" .. project.id
+    for _, child in ipairs(folder:GetChildren()) do
+        if child:IsA("Model") and (
+            child:GetAttribute(OBJECT_ID_ATTRIBUTE) == projectAttribute
+            or child.Name == project.id
+        ) then
+            child:SetAttribute(OBJECT_ID_ATTRIBUTE, projectAttribute)
+            table.insert(roots, child)
+        end
+    end
+    -- Older NOVA versions named this Model after the project title instead of its ID.
+    -- The project attribute identifies those roots safely; rename the first one to the ID.
+    if roots[1] and roots[1].Name ~= project.id then
+        roots[1].Name = project.id
+    end
+    return roots
+end
+
 -- Rebuild the project registry from the live generated model before every AI request.
 -- This prevents the agent from planning against stale or incomplete remembered objects.
 local function refreshProjectSceneSnapshot(project)
@@ -517,28 +539,6 @@ local function syncProjectSnapshot(project)
         return false, "3D snapshot returned an invalid response."
     end
     return true, result
-end
-
-local function getProjectBuildRoots(project)
-    local folder = workspace:FindFirstChild("NOVA AI Builds")
-    local roots = {}
-    if not folder then return roots end
-    local projectAttribute = "project:" .. project.id
-    for _, child in ipairs(folder:GetChildren()) do
-        if child:IsA("Model") and (
-            child:GetAttribute(OBJECT_ID_ATTRIBUTE) == projectAttribute
-            or child.Name == project.id
-        ) then
-            child:SetAttribute(OBJECT_ID_ATTRIBUTE, projectAttribute)
-            table.insert(roots, child)
-        end
-    end
-    -- Older NOVA versions named this Model after the project title instead of its ID.
-    -- The project attribute identifies those roots safely; rename the first one to the ID.
-    if roots[1] and roots[1].Name ~= project.id then
-        roots[1].Name = project.id
-    end
-    return roots
 end
 
 local function ensureProjectBuildRoot(project)
