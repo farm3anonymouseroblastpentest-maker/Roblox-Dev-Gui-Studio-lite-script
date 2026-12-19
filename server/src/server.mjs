@@ -487,4 +487,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
 }
 
-export { buildTools, searchWeb, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, handler };
+export { buildTools, searchWeb, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages, handler };
