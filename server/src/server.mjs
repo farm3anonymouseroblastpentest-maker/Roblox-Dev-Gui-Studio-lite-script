@@ -213,6 +213,14 @@ async function searchWeb(args) {
   return { available: true, source: 'Brave LLM Context', query, depth: deep ? 'deep' : 'standard', results: chunks };
 }
 
+function resolveModel(requestedModel) {
+  const configured = String(process.env.AI_MODEL || '').trim();
+  if (configured) return configured;
+  const requested = String(requestedModel || '').trim();
+  if (!requested || requested === 'server-default') return DEFAULT_AI_MODEL;
+  return requested;
+}
+
 function buildTools() {
   const tools = [];
   if (process.env.BRAVE_SEARCH_API_KEY) {
@@ -318,7 +326,7 @@ async function createCompletion(body) {
 
   const messages = [{ role: 'system', content: buildSystemMessage() }, ...validateMessages(body.messages)];
   const tools = buildTools();
-  const model = process.env.AI_MODEL || String(body.model || DEFAULT_AI_MODEL);
+  const model = resolveModel(body.model);
   const requestPayload = {
     model,
     messages,
@@ -484,4 +492,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
 }
 
-export { buildTools, searchWeb, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages, handler };
+export { buildTools, resolveModel, searchWeb, searchCreatorStore, normalizeAsset, normalizeCreatorStoreResponse, validateMessages, handler };
