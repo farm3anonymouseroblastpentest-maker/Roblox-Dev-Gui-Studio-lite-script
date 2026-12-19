@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -186,23 +187,27 @@ async function searchWeb(args) {
     };
   }
 
-  const url = new URL('https://api.search.brave.com/res/v1/web/search');
+  const deep = args.depth === 'deep';
+  const url = new URL('https://api.search.brave.com/res/v1/llm/context');
   url.searchParams.set('q', query);
-  url.searchParams.set('count', String(count));
+  url.searchParams.set('count', String(deep ? 20 : count));
   url.searchParams.set('country', 'ALL');
   url.searchParams.set('search_lang', 'en');
-  url.searchParams.set('text_decorations', 'false');
+  url.searchParams.set('maximum_number_of_urls', String(deep ? 20 : 8));
+  url.searchParams.set('maximum_number_of_tokens', String(deep ? 16384 : 8192));
+  url.searchParams.set('context_threshold_mode', 'balanced');
+  url.searchParams.set('enable_source_metadata', 'true');
   const data = await fetchJson(url, {
     headers: { 'X-Subscription-Token': process.env.BRAVE_SEARCH_API_KEY },
-  });
-  const results = ((data.web && data.web.results) || []).slice(0, count).map((item) => ({
+  }, 35_000);
+  const chunks = ((data.grounding && data.grounding.generic) || []).slice(0, deep ? 20 : 8).map((item) => ({
     title: String(item.title || '').slice(0, 220),
     url: String(item.url || ''),
-    snippet: String(item.description || '').slice(0, 900),
-    extraSnippets: Array.isArray(item.extra_snippets) ? item.extra_snippets.slice(0, 3).map((value) => String(value).slice(0, 500)) : [],
+    excerpts: Array.isArray(item.snippets) ? item.snippets.slice(0, 5).map((value) => String(value).slice(0, 1800)) : [],
+    metadata: (data.sources && data.sources[item.url]) || {},
   })).filter((item) => item.url.startsWith('https://') || item.url.startsWith('http://'));
 
-  return { available: true, source: 'Brave Search', query, results };
+  return { available: true, source: 'Brave LLM Context', query, depth: deep ? 'deep' : 'standard', results: chunks };
 }
 
 function buildTools() {
@@ -218,6 +223,7 @@ function buildTools() {
           properties: {
             query: { type: 'string', description: 'A precise web search query.' },
             count: { type: 'integer', minimum: 1, maximum: 8 },
+            depth: { type: 'string', enum: ['standard', 'deep'] },
           },
           required: ['query'],
           additionalProperties: false,
@@ -331,6 +337,22 @@ async function createCompletion(body) {
     const calls = message && Array.isArray(message.tool_calls) ? message.tool_calls : [];
     if (!calls.length || round === MAX_TOOL_ROUNDS) return upstream;
 
+    if (round === MAX_TOOL_ROUNDS) {
+      messages.push({ role: 'system', content: 'Stop searching now. Summarize the verified findings, show source URLs, and return the required JSON object.' });
+      delete requestPayload.tools;
+      delete requestPayload.tool_choice;
+      requestPayload.messages = messages;
+      upstream = await fetchJson(aiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + process.env.AI_API_KEY,
+        },
+        body: JSON.stringify(requestPayload),
+      }, 90_000);
+      return upstream;
+    }
+
     messages.push(message);
     for (const call of calls.slice(0, 4)) {
       const name = call.function && call.function.name;
@@ -433,12 +455,14 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log('NOVA Agent listening on ' + HOST + ':' + PORT);
-  if (NODE_ENV === 'production' && !process.env.NOVA_API_KEY) {
-    console.error('WARNING: Set NOVA_API_KEY before exposing this server publicly.');
-  }
-  if (!process.env.AI_API_KEY) console.warn('AI_API_KEY is not configured yet.');
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  server.listen(PORT, HOST, () => {
+    console.log('NOVA Agent listening on ' + HOST + ':' + PORT);
+    if (NODE_ENV === 'production' && !process.env.NOVA_API_KEY) {
+      console.error('WARNING: Set NOVA_API_KEY before exposing this server publicly.');
+    }
+    if (!process.env.AI_API_KEY) console.warn('AI_API_KEY is not configured yet.');
+  });
+}
 
-export { buildTools, searchWeb, searchCreatorStore };
+export { buildTools, searchWeb, searchCreatorStore, handler };
